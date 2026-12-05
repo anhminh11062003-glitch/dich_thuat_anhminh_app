@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 import random
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -105,24 +105,25 @@ def render_copy_button(text_to_copy: str, label: str = "Sao chép", key_suffix: 
     safe_js_text = json.dumps(text_to_copy, ensure_ascii=False)
     safe_label = esc(label)
     btn_id = f"cp_{hashlib.md5((key_suffix + text_to_copy[:30]).encode('utf-8')).hexdigest()[:10]}"
-    bg = "#18181B" if is_dark else "#FFFFFF"
-    fg = "#FAFAFA" if is_dark else "#18181B"
-    bd = "#3F3F46" if is_dark else "#D4D4D8"
-    done_bg = "#FAFAFA" if is_dark else "#18181B"
-    done_fg = "#0B0B0D" if is_dark else "#FFFFFF"
+    bg = "#0E2139" if is_dark else "#FBF8F1"
+    fg = "#EFE7D4" if is_dark else "#0B1A2E"
+    bd = "#61799C" if is_dark else "#857B69"
+    done_bg = "#35BE8E"
+    done_fg = "#061323"
     components.html(
         f"""
         <!DOCTYPE html>
         <html>
         <body style="margin:0;padding:0;background:transparent;overflow:hidden;">
             <button id="{btn_id}" onclick="copyNow()" style="
-                font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                font-family: 'Be Vietnam Pro', 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
                 background: {bg};
                 color: {fg};
                 border: 1px solid {bd};
-                border-radius: 8px;
-                padding: 5px 12px;
-                font-size: 13px;
+                border-radius: 10px;
+                width: 100%;
+                height: 40px;
+                font-size: 14px;
                 font-weight: 500;
                 cursor: pointer;
             ">{safe_label}</button>
@@ -162,7 +163,7 @@ def render_copy_button(text_to_copy: str, label: str = "Sao chép", key_suffix: 
         </body>
         </html>
         """,
-        height=34,
+        height=44,
     )
 
 
@@ -921,6 +922,79 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         div[data-testid="stExpander"] {{ transition: border-color .2s var(--am-ease); }}
         div[data-testid="stExpander"]:hover {{ border-color: {accent} !important; }}
 
+        /* ===== Bố cục: thẻ điều khiển, nhãn bước, nút chọn dạng viên thuốc ===== */
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {bg_surface};
+            border: 1px solid {border_light} !important;
+            border-radius: 20px !important;
+            padding: 6px 10px 10px 10px;
+            box-shadow: 0 18px 40px -28px {shadow};
+        }}
+        .am-step {{
+            display: flex; align-items: center; gap: 10px; margin: 14px 0 8px 0;
+            font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+            font-size: 0.72rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase;
+            color: {text_sub};
+        }}
+        .am-step-no {{
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 26px; height: 22px; padding: 0 6px; border-radius: 999px;
+            background: {accent}; color: #061323; font-weight: 600;
+        }}
+        .am-step::after {{ content: ""; flex: 1; height: 1px; background: {border_light}; }}
+
+        .st-key-dir_pills div[role="radiogroup"], .st-key-level_pills div[role="radiogroup"],
+        .st-key-vocab_mode_pills div[role="radiogroup"] {{
+            gap: 8px !important; flex-wrap: wrap;
+        }}
+        .am-pill-opt, .st-key-dir_pills label[data-testid="stRadioOption"], .st-key-level_pills label[data-testid="stRadioOption"],
+        .st-key-vocab_mode_pills label[data-testid="stRadioOption"],
+        .st-key-dir_pills label[data-baseweb="radio"], .st-key-level_pills label[data-baseweb="radio"],
+        .st-key-vocab_mode_pills label[data-baseweb="radio"] {{
+            background: {bg_subtle};
+            border: 1px solid {border_light};
+            border-radius: 999px;
+            padding: 7px 16px !important;
+            margin: 0 !important;
+            cursor: pointer;
+            transition: background-color .2s var(--am-ease), border-color .2s var(--am-ease), transform .3s var(--am-spring);
+        }}
+        .st-key-dir_pills label[data-testid="stRadioOption"] > div > div:first-child,
+        .st-key-level_pills label[data-testid="stRadioOption"] > div > div:first-child,
+        .st-key-vocab_mode_pills label[data-testid="stRadioOption"] > div > div:first-child,
+        .st-key-dir_pills label[data-baseweb="radio"] > div:first-child,
+        .st-key-level_pills label[data-baseweb="radio"] > div:first-child,
+        .st-key-vocab_mode_pills label[data-baseweb="radio"] > div:first-child {{ display: none !important; }}
+        .st-key-dir_pills label[data-testid="stRadioOption"]:hover, .st-key-level_pills label[data-testid="stRadioOption"]:hover,
+        .st-key-vocab_mode_pills label[data-testid="stRadioOption"]:hover,
+        .st-key-dir_pills label[data-baseweb="radio"]:hover, .st-key-level_pills label[data-baseweb="radio"]:hover,
+        .st-key-vocab_mode_pills label[data-baseweb="radio"]:hover {{
+            border-color: {accent}; transform: translateY(-1px);
+        }}
+        .st-key-dir_pills label:has(input:checked), .st-key-level_pills label:has(input:checked),
+        .st-key-vocab_mode_pills label:has(input:checked) {{
+            background: {accent} !important; border-color: {accent} !important;
+        }}
+        .st-key-dir_pills label:has(input:checked) p, .st-key-level_pills label:has(input:checked) p,
+        .st-key-vocab_mode_pills label:has(input:checked) p {{ color: #061323 !important; font-weight: 600; }}
+
+        section[data-testid="stSidebar"] h4 {{
+            font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace !important;
+            font-size: 0.74rem !important; font-weight: 600 !important;
+            letter-spacing: 0.08em; text-transform: uppercase; color: {accent_ink} !important;
+            margin-top: 6px !important;
+        }}
+        section[data-testid="stSidebar"] hr {{ border-color: {border_light} !important; margin: 14px 0 !important; }}
+
+        .stat-grid {{ grid-template-columns: repeat(4, 1fr) !important; }}
+        .stat-box {{ border-radius: 14px; padding: 14px 12px; }}
+
+        .clean-result-text {{ font-family: 'Fraunces', 'Noto Serif', Georgia, serif; }}
+        .am-hero-word, .am-hero-sentence {{ font-size: 1.6rem !important; font-weight: 700 !important; line-height: 1.35 !important; }}
+        .st-key-top_theme_toggle, .st-key-swap_dir {{ width: 52px !important; margin-left: auto; }}
+        .st-key-top_theme_toggle button {{ font-size: 1.25rem !important; min-height: 40px; }}
+        .st-key-swap_dir button {{ font-size: 1.1rem !important; }}
+
         button:focus-visible, [role="tab"]:focus-visible, [role="radio"]:focus-visible,
         input[type="checkbox"]:focus-visible + div {{
             outline: 2px solid {accent_ink} !important;
@@ -933,6 +1007,7 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
                 min-height: 46px !important;
             }}
             textarea, input[type="text"], input[type="password"] {{ font-size: 16px !important; }}
+            .stat-grid {{ grid-template-columns: repeat(2, 1fr) !important; }}
             div[data-testid="stRadio"] label {{ padding: 6px 0 !important; }}
             div[data-testid="stTabs"] button[data-baseweb="tab"] {{ padding: 8px 12px !important; }}
         }}
@@ -999,25 +1074,23 @@ def render_vocab_and_practice_tab() -> None:
     if not st.session_state.get("auth_username"):
         st.info("Đăng nhập hoặc tạo tài khoản (mở thanh bên bằng mũi tên « » ở góc trên bên trái) để lưu vĩnh viễn và đồng bộ Sổ từ vựng + Lịch sử trên mọi thiết bị.")
 
+    study_log = st.session_state.get("study_log") or {}
+    streak = compute_study_streak(study_log)
+    today_cnt = int(study_log.get(datetime.now().strftime("%Y-%m-%d"), 0) or 0)
     render_html(
         f"""
         <div class="stat-grid">
             <div class="stat-box"><div class="stat-num">{len(saved_list)}</div><div class="stat-lbl">Từ trong sổ cá nhân</div></div>
             <div class="stat-box"><div class="stat-num">{mastered_cnt} ({pct}%)</div><div class="stat-lbl">Đã thuộc kỹ</div></div>
-            <div class="stat-box"><div class="stat-num">{due_today_cnt}</div><div class="stat-lbl">Cần ôn hôm nay · Kho: {total_library_words} từ</div></div>
+            <div class="stat-box"><div class="stat-num">{due_today_cnt}</div><div class="stat-lbl">Cần ôn hôm nay</div></div>
+            <div class="stat-box"><div class="stat-num">{streak} ngày</div><div class="stat-lbl">Chuỗi học · hôm nay {today_cnt} thẻ</div></div>
         </div>
+        <div class="am-quick-label">Kho từ vựng có sẵn: {total_library_words} từ</div>
         """
     )
-
-    study_log = st.session_state.get("study_log") or {}
-    streak = compute_study_streak(study_log)
-    today_cnt = int(study_log.get(datetime.now().strftime("%Y-%m-%d"), 0) or 0)
-    sc1, sc2 = st.columns(2)
-    sc1.metric("Chuỗi ngày học liên tiếp", f"{streak} ngày")
-    sc2.metric("Số thẻ đã ôn hôm nay", today_cnt)
     if study_log:
         last7 = [(datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6, -1, -1)]
-        with st.expander("Biểu đồ 7 ngày gần nhất"):
+        with st.expander("Biểu đồ ôn tập 7 ngày gần nhất"):
             st.bar_chart({d[5:]: int(study_log.get(d, 0) or 0) for d in last7})
 
     mode = st.radio(
@@ -1025,6 +1098,7 @@ def render_vocab_and_practice_tab() -> None:
         options=["Thẻ ghi nhớ (Flashcards)", "Trắc nghiệm (Quiz)", "Quản lý sổ & Kho từ СПбГМТУ"],
         horizontal=True,
         label_visibility="collapsed",
+        key="vocab_mode_pills",
     )
 
     slang_deck = [
@@ -1502,7 +1576,7 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
                 <span>{esc(header_left)}</span>
                 <span>{esc(meta_badge)}</span>
             </div>
-            <div class="clean-result-text">{esc(main_trans)}</div>
+            <div class="clean-result-text am-hero-{esc(res.get('input_kind', ''))}">{esc(main_trans)}</div>
             {pron_html}
         </div>
         """
@@ -1553,147 +1627,154 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
     cases_table = morph.get("cases_table") or []
     verb_conj = morph.get("verb_conjugation") or {}
     usage_note = morph.get("usage_note", "")
+    synonyms = res.get("synonyms") or []
+    antonyms = res.get("antonyms") or []
+    sent_grammar = res.get("sentence_grammar") or []
+    examples = res.get("context_examples") or []
+    slang_list = res.get("slang_explanations") or []
+    vocab_table = res.get("vocabulary_table") or []
 
-    if cases_table or verb_conj or usage_note:
-        meta_parts = [p for p in (morph.get("word_type"), morph.get("lemma"), morph.get("aspect_or_gender")) if p]
-        meta_line = " · ".join(meta_parts)
+    if res.get("context_note"):
+        render_html(f'<div class="note-callout">{esc(res["context_note"])}</div>')
 
-        if verb_conj:
-            v_rows = "".join(
-                f"<tr><td style='width:34%;'><b>{esc(k)}</b></td><td>{esc(v)}</td></tr>"
-                for k, v in verb_conj.items() if v
+
+    def _sec_grammar() -> None:
+        if cases_table or verb_conj or usage_note:
+            meta_parts = [p for p in (morph.get("word_type"), morph.get("lemma"), morph.get("aspect_or_gender")) if p]
+            meta_line = " · ".join(meta_parts)
+
+            if verb_conj:
+                v_rows = "".join(
+                    f"<tr><td style='width:34%;'><b>{esc(k)}</b></td><td>{esc(v)}</td></tr>"
+                    for k, v in verb_conj.items() if v
+                )
+                render_html(
+                    f"""
+                    <div class="clean-card">
+                        <div class="clean-label">
+                            <span>Chia động từ theo các ngôi</span>
+                            <span>{esc(meta_line)}</span>
+                        </div>
+                        <table class="clean-table">
+                            <thead><tr><th>Ngôi / Thì</th><th>Dạng chia</th></tr></thead>
+                            <tbody>{v_rows}</tbody>
+                        </table>
+                    </div>
+                    """
+                )
+            elif cases_table:
+                c_rows = "".join(
+                    f"<tr><td><b>{esc(row.get('case',''))}</b></td><td>{esc(row.get('singular','—'))}</td><td>{esc(row.get('plural','—'))}</td></tr>"
+                    for row in cases_table
+                )
+                render_html(
+                    f"""
+                    <div class="clean-card">
+                        <div class="clean-label">
+                            <span>Biến cách theo 6 cách tiếng Nga</span>
+                            <span>{esc(meta_line)}</span>
+                        </div>
+                        <table class="clean-table">
+                            <thead><tr><th>6 Cách (Падежи)</th><th>Số ít (Ед. ч.)</th><th>Số nhiều (Мн. ч.)</th></tr></thead>
+                            <tbody>{c_rows}</tbody>
+                        </table>
+                    </div>
+                    """
+                )
+            if usage_note:
+                render_html(f'<div class="note-callout"><b>Cách dùng ({esc(meta_line)}):</b> {esc(usage_note)}</div>')
+
+        if sent_grammar:
+            g_rows = "".join(
+                f"<tr><td><b>{esc(g.get('segment',''))}</b></td><td>{esc(g.get('grammar_tag',''))}</td><td>{esc(g.get('explanation',''))}</td></tr>"
+                for g in sent_grammar
             )
             render_html(
                 f"""
                 <div class="clean-card">
-                    <div class="clean-label">
-                        <span>Chia động từ theo các ngôi</span>
-                        <span>{esc(meta_line)}</span>
-                    </div>
+                    <div class="clean-label"><span>Giải thích ngữ pháp</span></div>
                     <table class="clean-table">
-                        <thead><tr><th>Ngôi / Thì</th><th>Dạng chia</th></tr></thead>
+                        <thead><tr><th>Cụm từ / Từ</th><th>Ngữ pháp (Cách / Thể)</th><th>Giải thích</th></tr></thead>
+                        <tbody>{g_rows}</tbody>
+                    </table>
+                </div>
+                """
+            )
+
+        if slang_list:
+            slang_rows = "".join(
+                f"<tr><td><b>{esc(s.get('term',''))}</b></td><td>{esc(s.get('full_form',''))}</td><td>{esc(s.get('meaning_vi',''))}</td></tr>"
+                for s in slang_list
+            )
+            render_html(
+                f"""
+                <div class="clean-card">
+                    <div class="clean-label"><span>Tiếng lóng &amp; viết tắt</span></div>
+                    <table class="clean-table">
+                        <thead><tr><th>Từ lóng</th><th>Dạng đầy đủ</th><th>Giải nghĩa</th></tr></thead>
+                        <tbody>{slang_rows}</tbody>
+                    </table>
+                </div>
+                """
+            )
+
+
+    def _sec_examples() -> None:
+        if examples:
+            ex_html = "".join(
+                f"""
+                <div class="example-row">
+                    <span class="example-tag">{esc(ex.get('context','Ví dụ'))}</span>
+                    <div class="example-ru">{esc(ex.get('ru',''))}</div>
+                    <div class="example-vi">{esc(ex.get('vi',''))}</div>
+                </div>
+                """
+                for ex in examples
+            )
+            render_html(f'<div class="clean-card"><div class="clean-label"><span>Ví dụ áp dụng theo ngữ cảnh</span></div>{ex_html}</div>')
+            ex_btn_cols = st.columns(min(3, len(examples)))
+            for idx, ex in enumerate(examples[:3]):
+                with ex_btn_cols[idx]:
+                    if st.button(f"Nghe ví dụ {idx + 1}", key=f"tts_ex_{idx}", use_container_width=True):
+                        ab = generate_tts_audio(ex["ru"].replace("\u0301", ""), "ru", slow=is_slow_tts)
+                        if ab:
+                            st.audio(ab, format="audio/mp3")
+
+
+    def _sec_vocab() -> None:
+        if vocab_table:
+            v_rows = "".join(
+                f"<tr><td><b>{esc(r.get('ru_accent',''))}</b></td><td>{esc(r.get('vi',''))}</td><td>{esc(r.get('en',''))}</td></tr>"
+                for r in vocab_table
+            )
+            render_html(
+                f"""
+                <div class="clean-card">
+                    <div class="clean-label"><span>Từ vựng đáng chú ý (có dấu trọng âm)</span></div>
+                    <table class="clean-table">
+                        <thead><tr><th>Tiếng Nga</th><th>Tiếng Việt</th><th>Tiếng Anh</th></tr></thead>
                         <tbody>{v_rows}</tbody>
                     </table>
                 </div>
                 """
             )
-        elif cases_table:
-            c_rows = "".join(
-                f"<tr><td><b>{esc(row.get('case',''))}</b></td><td>{esc(row.get('singular','—'))}</td><td>{esc(row.get('plural','—'))}</td></tr>"
-                for row in cases_table
-            )
-            render_html(
-                f"""
-                <div class="clean-card">
-                    <div class="clean-label">
-                        <span>Biến cách theo 6 cách tiếng Nga</span>
-                        <span>{esc(meta_line)}</span>
-                    </div>
-                    <table class="clean-table">
-                        <thead><tr><th>6 Cách (Падежи)</th><th>Số ít (Ед. ч.)</th><th>Số nhiều (Мн. ч.)</th></tr></thead>
-                        <tbody>{c_rows}</tbody>
-                    </table>
-                </div>
-                """
-            )
-        if usage_note:
-            render_html(f'<div class="note-callout"><b>Cách dùng ({esc(meta_line)}):</b> {esc(usage_note)}</div>')
+            if st.button("Lưu từ vựng vào sổ ôn tập", key="btn_save_vocab"):
+                added = add_vocab_items_to_notebook(vocab_table)
+                st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ này đã có trong sổ.")
 
-    synonyms = res.get("synonyms") or []
-    antonyms = res.get("antonyms") or []
-    if synonyms or antonyms:
-        sa_c1, sa_c2 = st.columns(2)
-        with sa_c1:
-            if synonyms:
-                s_items = "".join(f"<div class='syn-ant-item'><b>{esc(s['ru'])}</b> — {esc(s['vi'])}</div>" for s in synonyms)
-                render_html(f'<div class="clean-card" style="margin-top:8px;"><div class="clean-label"><span>Từ đồng nghĩa (Синонимы)</span></div>{s_items}</div>')
-        with sa_c2:
-            if antonyms:
-                a_items = "".join(f"<div class='syn-ant-item'><b>{esc(a['ru'])}</b> — {esc(a['vi'])}</div>" for a in antonyms)
-                render_html(f'<div class="clean-card" style="margin-top:8px;"><div class="clean-label"><span>Từ trái nghĩa (Антонимы)</span></div>{a_items}</div>')
+        if synonyms or antonyms:
+            sa_c1, sa_c2 = st.columns(2)
+            with sa_c1:
+                if synonyms:
+                    s_items = "".join(f"<div class='syn-ant-item'><b>{esc(s['ru'])}</b> — {esc(s['vi'])}</div>" for s in synonyms)
+                    render_html(f'<div class="clean-card" style="margin-top:8px;"><div class="clean-label"><span>Từ đồng nghĩa (Синонимы)</span></div>{s_items}</div>')
+            with sa_c2:
+                if antonyms:
+                    a_items = "".join(f"<div class='syn-ant-item'><b>{esc(a['ru'])}</b> — {esc(a['vi'])}</div>" for a in antonyms)
+                    render_html(f'<div class="clean-card" style="margin-top:8px;"><div class="clean-label"><span>Từ trái nghĩa (Антонимы)</span></div>{a_items}</div>')
 
-    sent_grammar = res.get("sentence_grammar") or []
-    if sent_grammar:
-        g_rows = "".join(
-            f"<tr><td><b>{esc(g.get('segment',''))}</b></td><td>{esc(g.get('grammar_tag',''))}</td><td>{esc(g.get('explanation',''))}</td></tr>"
-            for g in sent_grammar
-        )
-        render_html(
-            f"""
-            <div class="clean-card">
-                <div class="clean-label"><span>Giải thích ngữ pháp</span></div>
-                <table class="clean-table">
-                    <thead><tr><th>Cụm từ / Từ</th><th>Ngữ pháp (Cách / Thể)</th><th>Giải thích</th></tr></thead>
-                    <tbody>{g_rows}</tbody>
-                </table>
-            </div>
-            """
-        )
 
-    examples = res.get("context_examples") or []
-    if examples:
-        ex_html = "".join(
-            f"""
-            <div class="example-row">
-                <span class="example-tag">{esc(ex.get('context','Ví dụ'))}</span>
-                <div class="example-ru">{esc(ex.get('ru',''))}</div>
-                <div class="example-vi">{esc(ex.get('vi',''))}</div>
-            </div>
-            """
-            for ex in examples
-        )
-        render_html(f'<div class="clean-card"><div class="clean-label"><span>Ví dụ áp dụng theo ngữ cảnh</span></div>{ex_html}</div>')
-        ex_btn_cols = st.columns(min(3, len(examples)))
-        for idx, ex in enumerate(examples[:3]):
-            with ex_btn_cols[idx]:
-                if st.button(f"Nghe ví dụ {idx + 1}", key=f"tts_ex_{idx}", use_container_width=True):
-                    ab = generate_tts_audio(ex["ru"].replace("\u0301", ""), "ru", slow=is_slow_tts)
-                    if ab:
-                        st.audio(ab, format="audio/mp3")
-
-    slang_list = res.get("slang_explanations") or []
-    if slang_list:
-        slang_rows = "".join(
-            f"<tr><td><b>{esc(s.get('term',''))}</b></td><td>{esc(s.get('full_form',''))}</td><td>{esc(s.get('meaning_vi',''))}</td></tr>"
-            for s in slang_list
-        )
-        render_html(
-            f"""
-            <div class="clean-card">
-                <div class="clean-label"><span>Tiếng lóng &amp; viết tắt</span></div>
-                <table class="clean-table">
-                    <thead><tr><th>Từ lóng</th><th>Dạng đầy đủ</th><th>Giải nghĩa</th></tr></thead>
-                    <tbody>{slang_rows}</tbody>
-                </table>
-            </div>
-            """
-        )
-
-    vocab_table = res.get("vocabulary_table") or []
-    if vocab_table:
-        v_rows = "".join(
-            f"<tr><td><b>{esc(r.get('ru_accent',''))}</b></td><td>{esc(r.get('vi',''))}</td><td>{esc(r.get('en',''))}</td></tr>"
-            for r in vocab_table
-        )
-        render_html(
-            f"""
-            <div class="clean-card">
-                <div class="clean-label"><span>Từ vựng đáng chú ý (có dấu trọng âm)</span></div>
-                <table class="clean-table">
-                    <thead><tr><th>Tiếng Nga</th><th>Tiếng Việt</th><th>Tiếng Anh</th></tr></thead>
-                    <tbody>{v_rows}</tbody>
-                </table>
-            </div>
-            """
-        )
-        if st.button("Lưu từ vựng vào sổ ôn tập", key="btn_save_vocab"):
-            added = add_vocab_items_to_notebook(vocab_table)
-            st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ này đã có trong sổ.")
-
-    if res.get("context_note"):
-        render_html(f'<div class="note-callout">{esc(res["context_note"])}</div>')
-
-    with st.expander("Đối chiếu 3 ngôn ngữ (Nga · Việt · Anh)"):
+    def _sec_compare() -> None:
         e1, e2, e3 = st.columns(3)
         with e1:
             st.caption("Tiếng Nga")
@@ -1704,3 +1785,14 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
         with e3:
             st.caption("Tiếng Anh")
             st.write(res.get("en_version") or "—")
+    sections: List[Tuple[str, Any]] = []
+    if cases_table or verb_conj or usage_note or sent_grammar or slang_list:
+        sections.append(("Ngữ pháp", _sec_grammar))
+    if examples:
+        sections.append(("Ví dụ", _sec_examples))
+    if vocab_table or synonyms or antonyms:
+        sections.append(("Từ vựng & liên quan", _sec_vocab))
+    sections.append(("Nga · Việt · Anh", _sec_compare))
+    for sec_tab, (_, sec_fn) in zip(st.tabs([t for t, _ in sections]), sections):
+        with sec_tab:
+            sec_fn()
