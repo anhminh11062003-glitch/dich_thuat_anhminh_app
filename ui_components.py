@@ -461,7 +461,7 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             font-family: 'Be Vietnam Pro', 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
         }}
 
-        span[data-testid="stIconMaterial"], .material-icons {{
+        span[data-testid="stIconMaterial"], .material-icons, span[role="img"][translate="no"] {{
             font-family: 'Material Symbols Rounded', 'Material Icons' !important;
         }}
 
@@ -658,37 +658,62 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         div.stButton > button[kind="secondary"]:hover,
         div.stDownloadButton > button[kind="secondary"]:hover {{ background-color: {btn_sec_hover} !important; }}
 
+        /* ===== Thanh tab chính: dạng thanh phân đoạn (segmented) ===== */
         div[data-testid="stTabs"] div[role="tablist"] {{
-            gap: 6px;
-            border-bottom: 1px solid {border_light} !important;
-            padding-bottom: 8px;
+            display: flex !important;
             flex-wrap: nowrap;
+            gap: 6px;
+            padding: 5px !important;
+            margin-bottom: 14px;
+            background: {bg_subtle};
+            border: 1px solid {border_light} !important;
+            border-radius: 999px;
             overflow-x: auto;
             scrollbar-width: none;
         }}
         div[data-testid="stTabs"] div[role="tablist"]::-webkit-scrollbar {{ display: none; }}
-        div[data-testid="stTabs"] button[data-baseweb="tab"] {{
-            flex-shrink: 0;
-            white-space: nowrap;
-            background-color: transparent !important;
-            border: 1px solid transparent !important;
-            border-radius: 8px !important;
-            padding: 8px 16px !important;
+        div[data-testid="stTabs"] div[data-baseweb="tab-highlight"],
+        div[data-testid="stTabs"] div[data-baseweb="tab-border"],
+        div[data-testid="stTabs"] div[data-testid="stTab"] > div:not([data-testid="stMarkdownContainer"]) {{
+            display: none !important;
+        }}
+        div[data-testid="stTabs"] div[data-testid="stTab"], div[data-testid="stTabs"] button[data-baseweb="tab"] {{
+            flex: 1 1 0;
+            min-width: max-content;
+            display: flex; align-items: center; justify-content: center;
+            padding: 11px 22px !important;
+            background: transparent !important;
+            border: none !important;
+            border-radius: 999px !important;
             box-shadow: none !important;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background-color .25s var(--am-ease), box-shadow .3s var(--am-ease), transform .35s var(--am-spring);
         }}
-        div[data-testid="stTabs"] button[data-baseweb="tab"] p {{
+        div[data-testid="stTabs"] div[data-testid="stTab"] p, div[data-testid="stTabs"] button[data-baseweb="tab"] p {{
             color: {text_sub} !important;
-            font-weight: 500 !important;
-            font-size: 0.92rem !important;
-        }}
-        div[data-testid="stTabs"] button[data-baseweb="tab"]:hover {{ background-color: {bg_subtle} !important; }}
-        div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {{
-            background-color: {btn_pri_bg} !important;
-            border-color: {btn_pri_bg} !important;
-        }}
-        div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p {{
-            color: {btn_pri_fg} !important;
             font-weight: 600 !important;
+            font-size: 0.95rem !important;
+            margin: 0 !important;
+            white-space: nowrap;
+        }}
+        div[data-testid="stTabs"] div[data-testid="stTab"]:hover, div[data-testid="stTabs"] button[data-baseweb="tab"]:hover {{ background: {bg_surface} !important; transform: translateY(-1px); }}
+        div[data-testid="stTabs"] div[data-testid="stTab"][aria-selected="true"], div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {{
+            background: {accent} !important;
+            box-shadow: 0 10px 22px -12px {accent} !important;
+        }}
+        div[data-testid="stTabs"] div[data-testid="stTab"][aria-selected="true"] p, div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p {{ color: #061323 !important; }}
+
+        /* Tab phụ (trong kết quả dịch): nhỏ gọn hơn */
+        div[data-testid="stTabPanel"] div[role="tablist"] {{
+            background: transparent; border: none !important; padding: 0 0 4px 0 !important;
+            border-bottom: 1px solid {border_light} !important; border-radius: 0; gap: 4px;
+        }}
+        div[data-testid="stTabPanel"] div[data-testid="stTabs"] div[data-testid="stTab"], div[data-testid="stTabPanel"] button[data-baseweb="tab"] {{
+            flex: 0 0 auto; padding: 7px 14px !important; border: 1px solid transparent !important;
+        }}
+        div[data-testid="stTabPanel"] div[data-testid="stTab"] p, div[data-testid="stTabPanel"] button[data-baseweb="tab"] p {{
+            font-size: 0.86rem !important;
         }}
 
         div[data-testid="stExpander"] {{
@@ -915,10 +940,6 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             transition: border-color .2s var(--am-ease), box-shadow .25s var(--am-ease) !important;
         }}
 
-        div[data-testid="stTabs"] button[data-baseweb="tab"] {{
-            transition: background-color .25s var(--am-ease), transform .35s var(--am-spring) !important;
-        }}
-        div[data-testid="stTabs"] button[data-baseweb="tab"]:hover {{ transform: translateY(-1px); }}
         div[data-testid="stExpander"] {{ transition: border-color .2s var(--am-ease); }}
         div[data-testid="stExpander"]:hover {{ border-color: {accent} !important; }}
 
@@ -995,6 +1016,11 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         .st-key-top_theme_toggle button {{ font-size: 1.25rem !important; min-height: 40px; }}
         .st-key-swap_dir button {{ font-size: 1.1rem !important; }}
 
+        div[data-testid="stTooltipContent"], div[data-testid="stTooltipContent"] * {{
+            background-color: {bg_surface} !important; color: {text_main} !important;
+        }}
+        div[data-testid="stTooltipContent"] {{ border: 1px solid {border_strong}; border-radius: 8px; }}
+
         button:focus-visible, [role="tab"]:focus-visible, [role="radio"]:focus-visible,
         input[type="checkbox"]:focus-visible + div {{
             outline: 2px solid {accent_ink} !important;
@@ -1008,8 +1034,8 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             }}
             textarea, input[type="text"], input[type="password"] {{ font-size: 16px !important; }}
             .stat-grid {{ grid-template-columns: repeat(2, 1fr) !important; }}
+            div[data-testid="stTabs"] div[data-testid="stTab"] {{ padding: 10px 16px !important; flex: 0 0 auto; }}
             div[data-testid="stRadio"] label {{ padding: 6px 0 !important; }}
-            div[data-testid="stTabs"] button[data-baseweb="tab"] {{ padding: 8px 12px !important; }}
         }}
 
         @media (prefers-reduced-motion: reduce) {{

@@ -551,7 +551,7 @@ def main() -> None:
             sync_current_account_to_db()
             st.rerun()
 
-    tab1, tab2, tab3 = st.tabs(["Dịch & Ngữ pháp", "Từ vựng & Ôn tập", "Kiến thức tiếng Nga"])
+    tab1, tab2, tab3 = st.tabs([":material/translate: Dịch & Ngữ pháp", ":material/school: Từ vựng & Ôn tập", ":material/menu_book: Kiến thức tiếng Nga"])
 
     with tab1:
         if not st.session_state.get("auth_username"):
