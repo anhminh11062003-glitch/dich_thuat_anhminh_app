@@ -34,6 +34,11 @@ from services import (
     _is_cloud_sync_enabled,
     _normalize_username,
     _verify_password,
+    MIN_PASSWORD_LENGTH,
+    password_needs_rehash,
+    throttle_register_failure,
+    throttle_remaining,
+    throttle_reset,
     apply_user_payload_to_session,
     call_gemini_smart_translate,
     classify_input_type,
@@ -306,8 +311,15 @@ def main() -> None:
                     l_remember = st.checkbox("Ghi nhớ đăng nhập trên thiết bị này", value=True)
                     if st.form_submit_button("Đăng nhập & Đồng bộ", type="primary", use_container_width=True):
                         u_clean = _normalize_username(l_user)
-                        record = db_get_user(u_clean)
-                        if record and _verify_password(l_pass, record.get("password_hash", "")):
+                        lock_key = f"login:{u_clean}"
+                        wait_s = throttle_remaining(lock_key)
+                        record = None if wait_s else db_get_user(u_clean)
+                        if wait_s:
+                            st.error(f"Sai quá nhiều lần. Vui lòng thử lại sau {max(1, wait_s // 60)} phút.")
+                        elif record and _verify_password(l_pass, record.get("password_hash", "")):
+                            throttle_reset(lock_key)
+                            if password_needs_rehash(record.get("password_hash", "")):
+                                record["password_hash"] = _hash_password(l_pass)
                             record["login_count"] = int(record.get("login_count", 0)) + 1
                             record["last_login_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                             record["token_version"] = int(record.get("token_version", 1))
@@ -323,19 +335,20 @@ def main() -> None:
                             st.toast("Đăng nhập thành công! Đã đồng bộ Key, Sổ từ vựng & Lịch sử.")
                             st.rerun()
                         else:
+                            throttle_register_failure(lock_key)
                             st.error("Sai tên đăng nhập hoặc mật khẩu.")
             else:
                 with st.form("register_form"):
                     r_user = st.text_input("Tên đăng nhập (không dấu)", placeholder="vd: minh_spb")
-                    r_pass = st.text_input("Mật khẩu (tối thiểu 4 ký tự)", type="password")
+                    r_pass = st.text_input(f"Mật khẩu (tối thiểu {MIN_PASSWORD_LENGTH} ký tự)", type="password")
                     r_name = st.text_input("Họ và tên", placeholder="Nguyễn Văn A")
                     r_year = st.selectbox("Năm học", options=STUDENT_YEAR_OPTIONS, index=3)
                     r_uni = st.text_input("Trường theo học", placeholder="СПбГМТУ, ИТМО, СПбГУ...")
                     r_remember = st.checkbox("Ghi nhớ đăng nhập trên thiết bị này", value=True)
                     if st.form_submit_button("Tạo tài khoản", type="primary", use_container_width=True):
                         u_clean = _normalize_username(r_user)
-                        if len(u_clean) < 3 or len(r_pass) < 4 or not r_name.strip() or not r_uni.strip():
-                            st.warning("Nhập đủ tên đăng nhập (≥3 ký tự), mật khẩu (≥4 ký tự), họ tên và tên trường.")
+                        if len(u_clean) < 3 or len(r_pass) < MIN_PASSWORD_LENGTH or not r_name.strip() or not r_uni.strip():
+                            st.warning(f"Nhập đủ tên đăng nhập (≥3 ký tự), mật khẩu (≥{MIN_PASSWORD_LENGTH} ký tự), họ tên và tên trường.")
                         elif db_get_user(u_clean) is not None:
                             st.error("Tên đăng nhập này đã tồn tại. Hãy chọn tên khác hoặc chuyển sang Đăng nhập.")
                         else:
@@ -441,12 +454,17 @@ def main() -> None:
                     st.error(f"Lỗi Supabase gần nhất: {st.session_state['last_supabase_error']}")
                 pwd = st.text_input("Mật khẩu", type="password", key="author_pwd_in")
                 if st.button("Mở khóa & Lưu cố định", use_container_width=True):
-                    if verify_author_password(pwd):
+                    admin_wait = throttle_remaining("admin")
+                    if admin_wait:
+                        st.error(f"Sai quá nhiều lần. Vui lòng thử lại sau {max(1, admin_wait // 60)} phút.")
+                    elif verify_author_password(pwd):
+                        throttle_reset("admin")
                         st.session_state["is_author_admin"] = True
                         st.session_state["pending_admin_save"] = True
                         st.toast("Đã mở khóa và lưu cố định quyền Tác giả cho các lần sau!")
                         st.rerun()
                     else:
+                        throttle_register_failure("admin")
                         st.error("Mật khẩu không đúng.")
             else:
                 st.caption(f"Đồng bộ Cloud: {'Đang bật Supabase' if _is_cloud_sync_enabled() else 'SQLite cục bộ'}")
@@ -484,8 +502,8 @@ def main() -> None:
                         rec = db_get_user(u_target)
                         if not rec:
                             st.error("Không tìm thấy tài khoản này.")
-                        elif len(rp_new) < 4:
-                            st.warning("Mật khẩu mới cần ít nhất 4 ký tự.")
+                        elif len(rp_new) < MIN_PASSWORD_LENGTH:
+                            st.warning(f"Mật khẩu mới cần ít nhất {MIN_PASSWORD_LENGTH} ký tự.")
                         else:
                             rec["password_hash"] = _hash_password(rp_new)
                             rec["token_version"] = int(rec.get("token_version", 1)) + 1

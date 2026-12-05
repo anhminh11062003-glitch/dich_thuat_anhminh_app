@@ -19,6 +19,7 @@ import random
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 import urllib.error
@@ -84,10 +85,17 @@ def _get_secret_or_env(key: str, default: str = "") -> str:
 
 DEFAULT_AUTHOR_PASSWORD = _get_secret_or_env("AUTHOR_ADMIN_PASSWORD", "")
 DATA_ENCRYPTION_KEY = _get_secret_or_env("DATA_ENCRYPTION_KEY", "")
-SESSION_SIGNING_SECRET = _get_secret_or_env(
-    "SESSION_SIGNING_SECRET",
-    f"am_session_{DEFAULT_AUTHOR_PASSWORD or DATA_ENCRYPTION_KEY or 'local_dev'}_v12",
-)
+_EXPLICIT_SIGNING_SECRET = _get_secret_or_env("SESSION_SIGNING_SECRET", "")
+if _EXPLICIT_SIGNING_SECRET:
+    SESSION_SIGNING_SECRET = _EXPLICIT_SIGNING_SECRET
+elif DEFAULT_AUTHOR_PASSWORD or DATA_ENCRYPTION_KEY:
+    # Suy ra từ bí mật đã có để không làm mất phiên đăng nhập hiện tại; nên đặt SESSION_SIGNING_SECRET riêng.
+    SESSION_SIGNING_SECRET = f"am_session_{DEFAULT_AUTHOR_PASSWORD or DATA_ENCRYPTION_KEY}_v12"
+    logger.warning("Chưa đặt SESSION_SIGNING_SECRET: đang suy ra khóa ký từ bí mật khác. Hãy đặt khóa riêng.")
+else:
+    # Không có bất kỳ bí mật nào: dùng khóa ngẫu nhiên mỗi lần khởi động thay vì chuỗi cố định đoán được.
+    SESSION_SIGNING_SECRET = secrets.token_hex(32)
+    logger.warning("Chưa đặt SESSION_SIGNING_SECRET: dùng khóa ngẫu nhiên, phiên đăng nhập mất khi máy chủ khởi động lại.")
 SUPABASE_URL = _get_secret_or_env("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = _get_secret_or_env("SUPABASE_KEY", "")
 FORMSPREE_ENDPOINT = _get_secret_or_env("FORMSPREE_ENDPOINT", "")
@@ -146,19 +154,87 @@ def _normalize_username(raw: str) -> str:
     return re.sub(r"[^a-z0-9_.@-]", "", raw.strip().lower())
 
 
-def _hash_password(password: str, salt: Optional[str] = None) -> str:
+PBKDF2_ITERATIONS = 600000
+LEGACY_PBKDF2_ITERATIONS = 120000
+PASSWORD_HASH_PREFIX = "pbkdf2_sha256"
+MIN_PASSWORD_LENGTH = 8
+
+
+def _hash_password(password: str, salt: Optional[str] = None, iterations: int = PBKDF2_ITERATIONS) -> str:
+    """Băm mật khẩu PBKDF2-SHA256; định dạng mới ghi rõ số vòng lặp: pbkdf2_sha256$vòng$salt$hash."""
     salt_val = salt or secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_val.encode("utf-8"), 120000)
-    return f"{salt_val}${dk.hex()}"
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_val.encode("utf-8"), iterations)
+    return f"{PASSWORD_HASH_PREFIX}${iterations}${salt_val}${dk.hex()}"
+
+
+def _parse_password_hash(stored_hash: str) -> Tuple[int, str, str]:
+    parts = stored_hash.split("$")
+    if len(parts) == 4 and parts[0] == PASSWORD_HASH_PREFIX:
+        return int(parts[1]), parts[2], parts[3]
+    if len(parts) == 2:  # định dạng cũ salt$hash (120000 vòng)
+        return LEGACY_PBKDF2_ITERATIONS, parts[0], parts[1]
+    raise ValueError("Định dạng băm không hợp lệ")
 
 
 def _verify_password(password: str, stored_hash: str) -> bool:
     try:
-        salt_val, hex_hash = stored_hash.split("$", 1)
-        expected = _hash_password(password, salt_val).split("$", 1)[1]
+        iterations, salt_val, hex_hash = _parse_password_hash(stored_hash)
+        expected = _hash_password(password, salt_val, iterations).split("$")[-1]
         return hmac.compare_digest(hex_hash, expected)
     except Exception:
         return False
+
+
+def password_needs_rehash(stored_hash: str) -> bool:
+    """True nếu mật khẩu đang băm bằng định dạng/số vòng yếu hơn hiện tại (nâng cấp khi đăng nhập thành công)."""
+    try:
+        return _parse_password_hash(stored_hash)[0] < PBKDF2_ITERATIONS
+    except Exception:
+        return False
+
+
+MAX_FAILED_ATTEMPTS = 5
+LOCKOUT_SECONDS = 900
+
+
+@st.cache_resource
+def _throttle_store() -> Dict[str, Any]:
+    return {"lock": threading.Lock(), "data": {}}
+
+
+def throttle_remaining(key: str) -> int:
+    """Số giây còn bị khóa của một khóa (vd 'login:minh' hoặc 'admin'); 0 nếu không bị khóa."""
+    store = _throttle_store()
+    with store["lock"]:
+        entry = store["data"].get(key)
+        if not entry:
+            return 0
+        return max(0, int(entry["locked_until"] - time.time()))
+
+
+def throttle_register_failure(key: str) -> None:
+    """Ghi nhận một lần sai; sai {MAX_FAILED_ATTEMPTS} lần liên tiếp thì khóa {LOCKOUT_SECONDS}s."""
+    store = _throttle_store()
+    now = time.time()
+    with store["lock"]:
+        data = store["data"]
+        if len(data) > 5000:
+            for k in [k for k, v in data.items() if v["locked_until"] < now and v["count"] < 1]:
+                data.pop(k, None)
+        entry = data.get(key) or {"count": 0, "locked_until": 0.0}
+        if entry["locked_until"] and entry["locked_until"] < now:
+            entry = {"count": 0, "locked_until": 0.0}
+        entry["count"] += 1
+        if entry["count"] >= MAX_FAILED_ATTEMPTS:
+            entry["locked_until"] = now + LOCKOUT_SECONDS
+            entry["count"] = 0
+        data[key] = entry
+
+
+def throttle_reset(key: str) -> None:
+    store = _throttle_store()
+    with store["lock"]:
+        store["data"].pop(key, None)
 
 
 def _get_fernet() -> Optional[Any]:
@@ -534,15 +610,27 @@ def apply_user_payload_to_session(username: str, payload: Dict[str, Any]) -> Non
         pass
 
 
-def create_admin_token() -> str:
-    """Tạo token tác giả đã ký HMAC (không chứa mật khẩu rõ)."""
-    return hmac.new(SESSION_SIGNING_SECRET.encode("utf-8"), b"author_admin_persistent_v1", hashlib.sha256).hexdigest()[:32]
+ADMIN_TOKEN_TTL_DAYS = 30
+
+
+def create_admin_token(ttl_days: int = ADMIN_TOKEN_TTL_DAYS) -> str:
+    """Token tác giả ký HMAC kèm hạn dùng (mặc định 30 ngày), không chứa mật khẩu."""
+    exp = str(int(time.time()) + int(ttl_days) * 86400)
+    sig = hmac.new(SESSION_SIGNING_SECRET.encode("utf-8"), f"author_admin_v2:{exp}".encode("ascii"), hashlib.sha256).hexdigest()[:32]
+    return f"{exp}.{sig}"
 
 
 def verify_admin_token(tok: str) -> bool:
-    if not tok or not DEFAULT_AUTHOR_PASSWORD:
+    if not tok or not DEFAULT_AUTHOR_PASSWORD or "." not in tok:
         return False
-    return hmac.compare_digest(tok.strip(), create_admin_token())
+    try:
+        exp, sig = tok.strip().split(".", 1)
+        if int(exp) < int(time.time()):
+            return False
+        expected = hmac.new(SESSION_SIGNING_SECRET.encode("utf-8"), f"author_admin_v2:{exp}".encode("ascii"), hashlib.sha256).hexdigest()[:32]
+        return hmac.compare_digest(sig, expected)
+    except Exception:
+        return False
 
 
 def send_user_notification_email(full_name: str, student_year: str, university: str) -> Tuple[bool, str]:

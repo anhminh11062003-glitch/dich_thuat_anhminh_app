@@ -243,7 +243,7 @@ def save_remembered_admin(cookie_manager: Any = None) -> None:
             cookie_manager.set(
                 "am_atok",
                 atok,
-                expires_at=datetime.now() + timedelta(days=365),
+                expires_at=datetime.now() + timedelta(days=30),
                 key="set_am_atok",
             )
         except Exception:
@@ -266,7 +266,7 @@ def save_remembered_admin(cookie_manager: Any = None) -> None:
             const a = {safe_atok};
             const isHttps = (location.protocol === "https:");
             const sec = isHttps ? "; Secure" : "";
-            const c = "am_atok=" + encodeURIComponent(a) + "; path=/; max-age=31536000; SameSite=Lax" + sec;
+            const c = "am_atok=" + encodeURIComponent(a) + "; path=/; max-age=2592000; SameSite=Lax" + sec;
             for (const w of [window.top, window.parent, window]) {{
                 try {{ if (w && w.localStorage) w.localStorage.setItem("am_admin_token", a); }} catch (e) {{}}
                 try {{ if (w && w.document) w.document.cookie = c; }} catch (e) {{}}

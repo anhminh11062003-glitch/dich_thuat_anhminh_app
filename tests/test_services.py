@@ -67,3 +67,43 @@ def test_pick_quiz_target_prefers_lapsed():
     pool[0]["lapses"] = 50
     picks = [pick_quiz_target(pool)["ru_accent"] for _ in range(300)]
     assert picks.count("w0") > 150
+
+
+def test_password_hash_roundtrip_and_legacy():
+    import hashlib
+    from services import _hash_password, _verify_password, password_needs_rehash
+
+    h = _hash_password("matkhau-manh-123")
+    assert h.startswith("pbkdf2_sha256$600000$")
+    assert _verify_password("matkhau-manh-123", h) and not _verify_password("sai", h)
+    assert not password_needs_rehash(h)
+    # hash cũ dạng salt$hex (120000 vòng) vẫn đăng nhập được và được đánh dấu nâng cấp
+    legacy = "abc123$" + hashlib.pbkdf2_hmac("sha256", b"cu", b"abc123", 120000).hex()
+    assert _verify_password("cu", legacy) and password_needs_rehash(legacy)
+    assert not _verify_password("x", "rac")
+
+
+def test_admin_token_expiry(monkeypatch):
+    import services
+
+    monkeypatch.setattr(services, "DEFAULT_AUTHOR_PASSWORD", "pw")
+    assert services.verify_admin_token(services.create_admin_token())
+    assert not services.verify_admin_token(services.create_admin_token(ttl_days=-1))
+    tok = services.create_admin_token()
+    exp, sig = tok.split(".")
+    assert not services.verify_admin_token(f"{int(exp) + 999999}.{sig}")
+    assert not services.verify_admin_token("")
+
+
+def test_throttle_locks_after_five_failures():
+    from services import throttle_register_failure, throttle_remaining, throttle_reset
+
+    key = "login:test_user"
+    throttle_reset(key)
+    for _ in range(4):
+        throttle_register_failure(key)
+    assert throttle_remaining(key) == 0
+    throttle_register_failure(key)
+    assert throttle_remaining(key) > 0
+    throttle_reset(key)
+    assert throttle_remaining(key) == 0
