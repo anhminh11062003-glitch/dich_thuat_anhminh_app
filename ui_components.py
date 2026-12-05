@@ -999,6 +999,47 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         .st-key-dir_pills label:has(input:checked) p, .st-key-level_pills label:has(input:checked) p,
         .st-key-vocab_mode_pills label:has(input:checked) p {{ color: #061323 !important; font-weight: 600; }}
 
+        /* ===== Nút chọn dạng viên thuốc dùng chung (key bắt đầu bằng pill_) ===== */
+        [class*="st-key-pill_"] div[role="radiogroup"] {{ gap: 8px !important; flex-wrap: wrap; }}
+        [class*="st-key-pill_"] label[data-testid="stRadioOption"], [class*="st-key-pill_"] label[data-baseweb="radio"] {{
+            background: {bg_subtle}; border: 1px solid {border_light}; border-radius: 999px;
+            padding: 7px 16px !important; margin: 0 !important; cursor: pointer;
+            transition: background-color .2s var(--am-ease), border-color .2s var(--am-ease), transform .3s var(--am-spring);
+        }}
+        [class*="st-key-pill_"] label[data-testid="stRadioOption"] > div > div:first-child,
+        [class*="st-key-pill_"] label[data-baseweb="radio"] > div:first-child {{ display: none !important; }}
+        [class*="st-key-pill_"] label:hover {{ border-color: {accent}; transform: translateY(-1px); }}
+        [class*="st-key-pill_"] label:has(input:checked) {{ background: {accent} !important; border-color: {accent} !important; }}
+        [class*="st-key-pill_"] label:has(input:checked) p {{ color: #061323 !important; font-weight: 600; }}
+
+        /* ===== Tab Từ vựng: thẻ bộ từ, hướng dẫn, thẻ học ===== */
+        .deck-card {{
+            background: {bg_surface}; border: 1px solid {border_light}; border-radius: 14px;
+            padding: 12px 14px 10px 14px; margin: 6px 0 6px 0; min-height: 84px;
+            transition: border-color .2s var(--am-ease), box-shadow .25s var(--am-ease);
+        }}
+        .deck-card.sel {{ border-color: {accent}; box-shadow: 0 0 0 2px {accent_soft}; }}
+        .deck-name {{ font-weight: 600; font-size: 0.92rem; line-height: 1.3; color: {text_main}; }}
+        .deck-meta {{ font-size: 0.78rem; color: {text_sub}; margin-top: 3px; }}
+        .deck-bar {{ height: 5px; border-radius: 999px; background: {bg_subtle}; margin-top: 8px; overflow: hidden; }}
+        .deck-bar span {{ display: block; height: 100%; background: {accent}; border-radius: 999px; transition: width .9s var(--am-spring); }}
+        .welcome-card {{
+            background: {bg_surface}; border: 1px solid {accent}; border-radius: 20px;
+            padding: 18px 20px; margin: 4px 0 10px 0; animation: am-pop .55s var(--am-spring) both;
+        }}
+        .welcome-title {{ font-family: 'Fraunces', 'Noto Serif', Georgia, serif; font-size: 1.2rem; font-weight: 700; color: {text_main}; margin-bottom: 8px; }}
+        .welcome-steps div {{ display: flex; align-items: center; gap: 10px; padding: 5px 0; color: {text_main}; font-size: 0.93rem; line-height: 1.45; }}
+        .today-strip {{
+            background: {bg_subtle}; border-left: 3px solid {accent}; border-radius: 0 12px 12px 0;
+            padding: 12px 16px; color: {text_main}; font-size: 0.93rem;
+        }}
+        .deck-now {{ padding: 8px 0; color: {text_main}; font-size: 0.95rem; }}
+        .fc-count {{ font-size: 0.8rem; color: {text_sub}; margin-bottom: 8px; }}
+        .fc-hint {{ margin-top: 12px; font-size: 0.86rem; color: {text_sub}; }}
+        .fc-vi {{ font-size: 1.15rem; font-weight: 600; color: {text_main}; }}
+        .fc-sub {{ font-size: 0.88rem; color: {text_sub}; margin-top: 4px; }}
+        .fc-ex {{ font-size: 0.9rem; color: {text_main}; margin-top: 8px; }}
+
         section[data-testid="stSidebar"] h4 {{
             font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace !important;
             font-size: 0.74rem !important; font-weight: 600 !important;
@@ -1089,498 +1130,6 @@ def render_russian_knowledge_hub() -> None:
                 if ab:
                     st.audio(ab, format="audio/mp3")
 
-
-def render_vocab_and_practice_tab() -> None:
-    saved_list = st.session_state["saved_vocab_notebook"]
-    mastered_cnt = sum(1 for v in saved_list if v.get("mastered"))
-    due_today_cnt = sum(1 for v in saved_list if is_vocab_due_today(v))
-    pct = int(round((mastered_cnt / len(saved_list)) * 100)) if saved_list else 0
-    total_library_words = sum(len(v) for v in ALL_VOCAB_DECKS.values()) + len(RUSSIAN_SLANG_DICT)
-
-    if not st.session_state.get("auth_username"):
-        st.info("Đăng nhập hoặc tạo tài khoản (mở thanh bên bằng mũi tên « » ở góc trên bên trái) để lưu vĩnh viễn và đồng bộ Sổ từ vựng + Lịch sử trên mọi thiết bị.")
-
-    study_log = st.session_state.get("study_log") or {}
-    streak = compute_study_streak(study_log)
-    today_cnt = int(study_log.get(datetime.now().strftime("%Y-%m-%d"), 0) or 0)
-    render_html(
-        f"""
-        <div class="stat-grid">
-            <div class="stat-box"><div class="stat-num">{len(saved_list)}</div><div class="stat-lbl">Từ trong sổ cá nhân</div></div>
-            <div class="stat-box"><div class="stat-num">{mastered_cnt} ({pct}%)</div><div class="stat-lbl">Đã thuộc kỹ</div></div>
-            <div class="stat-box"><div class="stat-num">{due_today_cnt}</div><div class="stat-lbl">Cần ôn hôm nay</div></div>
-            <div class="stat-box"><div class="stat-num">{streak} ngày</div><div class="stat-lbl">Chuỗi học · hôm nay {today_cnt} thẻ</div></div>
-        </div>
-        <div class="am-quick-label">Kho từ vựng có sẵn: {total_library_words} từ</div>
-        """
-    )
-    if study_log:
-        last7 = [(datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6, -1, -1)]
-        with st.expander("Biểu đồ ôn tập 7 ngày gần nhất"):
-            st.bar_chart({d[5:]: int(study_log.get(d, 0) or 0) for d in last7})
-
-    mode = st.radio(
-        "Chế độ học từ vựng",
-        options=["Thẻ ghi nhớ (Flashcards)", "Trắc nghiệm (Quiz)", "Quản lý sổ & Kho từ СПбГМТУ"],
-        horizontal=True,
-        label_visibility="collapsed",
-        key="vocab_mode_pills",
-    )
-
-    slang_deck = [
-        {
-            "ru_accent": f"{x['accent']} ({x['full']})",
-            "pronunciation": "",
-            "vi": x["vi"],
-            "en": x["en"],
-            "example": x.get("example", ""),
-            "mastered": False,
-        }
-        for x in RUSSIAN_SLANG_DICT
-    ]
-    all_deck_names = list(ALL_VOCAB_DECKS.keys())
-    is_slow_tts = bool(st.session_state.get("tts_slow_mode", False))
-
-    if mode == "Thẻ ghi nhớ (Flashcards)":
-        cat_options = ["Sổ cá nhân", "Nhập môn A0–A1", "Toán · Lý · Hóa", "Chuyên ngành СПбГМТУ", "30 từ lóng SV"]
-        default_cat = "Sổ cá nhân" if due_today_cnt > 0 else "Chuyên ngành СПбГМТУ"
-        if st.session_state.get("fc_category") not in cat_options:
-            st.session_state["fc_category"] = default_cat
-
-        selected_cat = st.radio(
-            "Nhóm chủ đề",
-            options=cat_options,
-            index=cat_options.index(st.session_state["fc_category"]),
-            horizontal=True,
-            label_visibility="collapsed",
-            key="fc_cat_radio",
-        )
-        if selected_cat != st.session_state["fc_category"]:
-            st.session_state["fc_category"] = selected_cat
-            st.session_state["flashcard_index"] = 0
-            st.session_state["flashcard_show_back"] = False
-
-        if selected_cat == "Sổ cá nhân":
-            sub_decks = ["Cần ôn hôm nay (Sổ cá nhân)", "Tất cả từ trong sổ"]
-        elif selected_cat == "30 từ lóng SV":
-            sub_decks = ["30 từ lóng sinh viên Nga"]
-        else:
-            sub_decks = VOCAB_DECK_CATEGORIES[selected_cat]
-
-        if st.session_state.get("selected_fc_deck") not in sub_decks:
-            st.session_state["selected_fc_deck"] = sub_decks[0]
-
-        if len(sub_decks) > 1:
-            q_cols = st.columns(len(sub_decks))
-            for i_d, d_name in enumerate(sub_decks):
-                short_lbl = d_name.split(". ", 1)[-1]
-                count_d = (
-                    due_today_cnt if d_name.startswith("Cần ôn")
-                    else len(saved_list) if d_name.startswith("Tất cả")
-                    else len(ALL_VOCAB_DECKS[d_name])
-                )
-                with q_cols[i_d]:
-                    btn_type = "primary" if st.session_state["selected_fc_deck"] == d_name else "secondary"
-                    if st.button(f"{short_lbl} ({count_d})", key=f"quick_fc_{selected_cat}_{i_d}", type=btn_type, use_container_width=True):
-                        st.session_state["selected_fc_deck"] = d_name
-                        st.session_state["flashcard_index"] = 0
-                        st.session_state["flashcard_show_back"] = False
-                        st.rerun()
-
-        deck_choice = st.session_state["selected_fc_deck"]
-        fc1, fc2 = st.columns([2.8, 1])
-        with fc1:
-            st.caption(f"Đang học bộ: **{deck_choice}**")
-        with fc2:
-            if st.button("Xáo trộn thẻ", use_container_width=True):
-                if deck_choice in ("Cần ôn hôm nay (Sổ cá nhân)", "Tất cả từ trong sổ") and saved_list:
-                    random.shuffle(saved_list)
-                elif deck_choice in ALL_VOCAB_DECKS:
-                    random.shuffle(ALL_VOCAB_DECKS[deck_choice])
-                st.session_state["flashcard_index"] = 0
-                st.session_state["flashcard_show_back"] = False
-                st.rerun()
-
-        is_personal_deck = deck_choice in ("Cần ôn hôm nay (Sổ cá nhân)", "Tất cả từ trong sổ")
-        is_library_deck = deck_choice in ALL_VOCAB_DECKS
-
-        if deck_choice == "Cần ôn hôm nay (Sổ cá nhân)":
-            active_deck = [v for v in saved_list if is_vocab_due_today(v)]
-        elif deck_choice == "Tất cả từ trong sổ":
-            active_deck = saved_list
-        elif is_library_deck:
-            active_deck = ALL_VOCAB_DECKS[deck_choice]
-        else:
-            active_deck = slang_deck
-
-        if not active_deck:
-            if deck_choice == "Cần ôn hôm nay (Sổ cá nhân)" and saved_list:
-                st.success("Bạn đã ôn hết toàn bộ từ đến hạn hôm nay! Hãy chuyển sang nhóm «Toán · Lý · Hóa» hoặc «Chuyên ngành СПбГМТУ» để học thêm.")
-            else:
-                st.info("Chưa có thẻ trong sổ cá nhân. Hãy chọn các nhóm «Nhập môn A0–A1», «Toán · Lý · Hóa» hoặc «Chuyên ngành СПбГМТУ» ở trên để học ngay.")
-            return
-
-        idx = st.session_state["flashcard_index"] % len(active_deck)
-        card = active_deck[idx]
-        lvl = int(card.get("level", 2 if card.get("mastered") else 0))
-        lvl_label = {0: "Chưa nhớ", 1: "Nhớ mang máng", 2: "Thuộc kỹ"}.get(lvl, "")
-        status_tag = f" · {lvl_label}" if is_personal_deck and lvl_label else ""
-
-        pron_txt = str(card.get("pronunciation") or card.get("pronunciation_hint") or "").strip()
-        pron_html = (
-            f'<div style="font-size:0.92rem;opacity:0.82;font-weight:400;margin-top:4px;">Phiên âm: {esc(pron_txt)}</div>'
-            if pron_txt
-            else ""
-        )
-        en_html = (
-            f'<div style="font-size:0.86rem;opacity:0.75;font-weight:400;margin-top:3px;">{esc(card.get("en", ""))}</div>'
-            if card.get("en")
-            else ""
-        )
-        ex_html = (
-            f'<div style="font-size:0.89rem;opacity:0.88;font-weight:400;margin-top:8px;">VD: <i>{esc(card.get("example", ""))}</i></div>'
-            if card.get("example")
-            else ""
-        )
-
-        back_html = (
-            f'<div class="flashcard-back">{esc(card["vi"])}{pron_html}{en_html}{ex_html}</div>'
-            if st.session_state["flashcard_show_back"]
-            else '<div style="margin-top:12px;font-size:0.86rem;opacity:0.75;">Bấm «Lật thẻ» để xem nghĩa, phiên âm &amp; ví dụ</div>'
-        )
-        render_html(
-            f"""
-            <div class="flashcard-minimal">
-                <div style="font-size:0.8rem;opacity:0.75;margin-bottom:8px;">Thẻ {idx + 1} / {len(active_deck)}{status_tag}</div>
-                <div class="flashcard-word">{esc(card["ru_accent"])}</div>
-                {back_html}
-            </div>
-            """
-        )
-
-        b1, b2, b3, b4 = st.columns(4)
-        with b1:
-            if st.button("Trước", use_container_width=True):
-                st.session_state["flashcard_index"] = (idx - 1) % len(active_deck)
-                st.session_state["flashcard_show_back"] = False
-                st.rerun()
-        with b2:
-            if st.button("Lật thẻ", type="primary", use_container_width=True):
-                st.session_state["flashcard_show_back"] = not st.session_state["flashcard_show_back"]
-                st.rerun()
-        with b3:
-            if st.button("Phát âm", use_container_width=True):
-                ru_clean = card["ru_accent"].split("(")[0].replace("\u0301", "").strip()
-                ab = generate_tts_audio(ru_clean, "ru", slow=is_slow_tts)
-                if ab:
-                    st.audio(ab, format="audio/mp3")
-        with b4:
-            if st.button("Tiếp", use_container_width=True):
-                st.session_state["flashcard_index"] = (idx + 1) % len(active_deck)
-                st.session_state["flashcard_show_back"] = False
-                st.rerun()
-
-        if is_personal_deck and st.session_state["flashcard_show_back"]:
-            st.caption("Đánh giá mức độ nhớ để lên lịch nhắc ôn:")
-            r1, r2, r3 = st.columns(3)
-            with r1:
-                if st.button("Chưa nhớ (Ôn lại)", key="rate_0", use_container_width=True):
-                    apply_vocab_review_rating(card["ru_accent"], 0)
-                    st.session_state["flashcard_show_back"] = False
-                    st.rerun()
-            with r2:
-                if st.button("Nhớ mang máng (+1 ngày)", key="rate_1", use_container_width=True):
-                    apply_vocab_review_rating(card["ru_accent"], 1)
-                    st.session_state["flashcard_show_back"] = False
-                    st.rerun()
-            with r3:
-                if st.button("Thuộc kỹ (+5 ngày)", key="rate_2", type="primary", use_container_width=True):
-                    apply_vocab_review_rating(card["ru_accent"], 2)
-                    st.session_state["flashcard_show_back"] = False
-                    st.rerun()
-        elif not is_personal_deck:
-            sc1, sc2 = st.columns(2)
-            with sc1:
-                if st.button("Lưu thẻ này vào sổ", key="btn_save_one_starter", use_container_width=True):
-                    cnt = add_vocab_items_to_notebook([card])
-                    st.toast("Đã lưu thẻ vào sổ cá nhân." if cnt else "Từ này đã có trong sổ.")
-            with sc2:
-                if is_library_deck and st.button(f"Lưu cả bộ ({len(active_deck)} từ) vào sổ", key="btn_save_all_starter", use_container_width=True):
-                    cnt = add_vocab_items_to_notebook(active_deck)
-                    st.toast(f"Đã lưu thêm {cnt} từ mới vào sổ cá nhân." if cnt else "Toàn bộ thẻ trong bộ này đã có trong sổ.")
-
-        with st.expander(f"Xem bảng danh sách đầy đủ bộ này ({len(active_deck)} từ)"):
-            rows_preview = "".join(
-                f"<tr><td><b>{esc(it.get('ru_accent',''))}</b>"
-                + (f"<br/><span style='font-size:0.78rem;opacity:0.78;'>{esc(it.get('pronunciation') or it.get('pronunciation_hint') or '')}</span>" if (it.get("pronunciation") or it.get("pronunciation_hint")) else "")
-                + f"</td><td>{esc(it.get('vi',''))}</td><td><i>{esc(it.get('example',''))}</i></td></tr>"
-                for it in active_deck
-            )
-            render_html(
-                f"""
-                <div class="clean-card" style="padding:0;max-height:360px;overflow-y:auto;margin:4px 0;">
-                    <table class="clean-table" style="margin-top:0;">
-                        <thead><tr><th>Tiếng Nga &amp; Phiên âm</th><th>Nghĩa tiếng Việt</th><th>Ví dụ áp dụng</th></tr></thead>
-                        <tbody>{rows_preview}</tbody>
-                    </table>
-                </div>
-                """
-            )
-            st.download_button(
-                f"Tải bộ này ra CSV ({len(active_deck)} từ)",
-                data=export_vocab_to_anki_csv(active_deck),
-                file_name="bo_tu_vung_spbgmtu.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
-
-    elif mode == "Trắc nghiệm (Quiz)":
-        quiz_sources = ["Sổ cá nhân"] + all_deck_names + ["30 từ lóng sinh viên Nga"]
-        default_quiz_src = "Sổ cá nhân" if len(saved_list) >= 4 else "9. Kết cấu & Lý thuyết tàu (Кораблестроение)"
-        if st.session_state.get("selected_quiz_src") not in quiz_sources:
-            st.session_state["selected_quiz_src"] = default_quiz_src
-
-        qs1, qs2, qs3 = st.columns([2.4, 1.1, 0.8])
-        with qs1:
-            quiz_src = st.selectbox(
-                "Nguồn câu hỏi",
-                options=quiz_sources,
-                index=quiz_sources.index(st.session_state["selected_quiz_src"]),
-                label_visibility="collapsed",
-            )
-            st.session_state["selected_quiz_src"] = quiz_src
-        with qs2:
-            q_tot = st.session_state["quiz_total"]
-            q_sc = st.session_state["quiz_score"]
-            acc = int(round((q_sc / q_tot) * 100)) if q_tot else 0
-            st.caption(f"Điểm: **{q_sc}/{q_tot}** ({acc}%)")
-        with qs3:
-            if st.button("Đặt lại", key="btn_reset_quiz", use_container_width=True):
-                st.session_state["quiz_score"] = 0
-                st.session_state["quiz_total"] = 0
-                st.session_state["current_quiz"] = None
-                st.rerun()
-
-        quiz_dir_label = st.radio(
-            "Chiều kiểm tra",
-            options=["Nga → Việt", "Việt → Nga", "Nghe âm thanh → Chọn nghĩa"],
-            horizontal=True,
-            label_visibility="collapsed",
-        )
-        if quiz_dir_label == "Việt → Nga":
-            q_dir = "vi_to_ru"
-        elif quiz_dir_label == "Nghe âm thanh → Chọn nghĩa":
-            q_dir = "audio_to_vi"
-        else:
-            q_dir = "ru_to_vi"
-
-        if quiz_src == "Sổ cá nhân":
-            due_pool = [v for v in saved_list if is_vocab_due_today(v)]
-            pool = due_pool if len(due_pool) >= 4 else saved_list
-        elif quiz_src in ALL_VOCAB_DECKS:
-            pool = ALL_VOCAB_DECKS[quiz_src]
-        else:
-            pool = slang_deck
-
-        if len(pool) < 4:
-            st.info(f"Nguồn «{quiz_src}» hiện có {len(pool)} từ (cần ít nhất 4 từ để tạo trắc nghiệm). Hãy chọn một bộ trong 11 chủ đề Toán · Lý · Hóa · СПбГМТУ ở trên.")
-            return
-
-        if (
-            st.session_state.get("current_quiz") is None
-            or st.session_state.get("last_quiz_dir") != q_dir
-            or st.session_state.get("last_quiz_src") != quiz_src
-        ):
-            st.session_state["last_quiz_dir"] = q_dir
-            st.session_state["last_quiz_src"] = quiz_src
-            st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
-
-        q = st.session_state["current_quiz"]
-        if q:
-            if q.get("mode") == "audio_to_vi":
-                render_html(
-                    f"""
-                    <div class="clean-card" style="text-align:center;padding:22px;">
-                        <div style="font-size:0.86rem;opacity:0.8;margin-bottom:4px;">{esc(q['sub_hint'])}</div>
-                        <div style="font-size:1.1rem;font-weight:600;opacity:0.88;">(Chữ tiếng Nga sẽ hiện sau khi bạn chọn đáp án)</div>
-                    </div>
-                    """
-                )
-                if st.button("Nghe từ cần đoán", key="btn_quiz_listen", type="primary", use_container_width=True):
-                    ab = generate_tts_audio(q.get("audio_text", ""), "ru", slow=is_slow_tts)
-                    if ab:
-                        st.audio(ab, format="audio/mp3")
-            else:
-                render_html(
-                    f"""
-                    <div class="clean-card" style="text-align:center;padding:24px;">
-                        <div style="font-size:0.82rem;opacity:0.75;margin-bottom:6px;">{esc(q['sub_hint'])}</div>
-                        <div style="font-size:1.55rem;font-weight:700;">{esc(q['prompt'])}</div>
-                    </div>
-                    """
-                )
-
-            for opt_i, opt in enumerate(q["options"]):
-                if st.button(opt, key=f"quiz_opt_{opt_i}", use_container_width=True, disabled=q["answered"] is not None):
-                    q["answered"] = opt
-                    st.session_state["quiz_total"] += 1
-                    if opt == q["correct"]:
-                        st.session_state["quiz_score"] += 1
-                    st.rerun()
-
-            if q["answered"] is not None:
-                if q.get("mode") == "audio_to_vi":
-                    pron_reveal = f" ({q['reveal_pron']})" if q.get("reveal_pron") else ""
-                    answer_summary = f"{q.get('reveal_ru', '')}{pron_reveal} = {q['correct']}"
-                else:
-                    answer_summary = f"{q['prompt']} = {q['correct']}"
-
-                if q["answered"] == q["correct"]:
-                    st.success(f"Chính xác: {answer_summary}")
-                else:
-                    st.error(f"Chưa đúng. Đáp án đúng là: {answer_summary}")
-                if st.button("Câu tiếp theo", type="primary"):
-                    st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
-                    st.rerun()
-
-    else:
-        col_left, col_right = st.columns([1.05, 1.15])
-        with col_left:
-            st.markdown("#### Sổ từ vựng cá nhân")
-            with st.expander("Thêm từ thủ công hoặc nhập từ file CSV"):
-                with st.form("add_manual_vocab", clear_on_submit=True):
-                    m_ru = st.text_input("Tiếng Nga (kèm trọng âm)", placeholder="VD: осто́йчивость")
-                    m_vi = st.text_input("Nghĩa tiếng Việt", placeholder="VD: Tính ổn định (của tàu)")
-                    m_en = st.text_input("Tiếng Anh (tùy chọn)", placeholder="VD: stability")
-                    if st.form_submit_button("Thêm vào sổ", type="primary", use_container_width=True):
-                        if m_ru.strip() and m_vi.strip():
-                            add_vocab_items_to_notebook([{"ru_accent": m_ru.strip(), "vi": m_vi.strip(), "en": m_en.strip()}])
-                            st.toast("Đã thêm và đồng bộ từ mới.")
-                            st.rerun()
-                csv_up = st.file_uploader("Nhập danh sách từ file CSV (cột: Tiếng Nga, Tiếng Việt)", type=["csv"])
-                if csv_up is not None and st.button("Nhập từ CSV vào sổ", use_container_width=True):
-                    try:
-                        decoded = csv_up.getvalue().decode("utf-8-sig")
-                        reader = csv.reader(io.StringIO(decoded))
-                        new_items = []
-                        for r_idx, row in enumerate(reader):
-                            if len(row) >= 2 and not (r_idx == 0 and "tieng_nga" in row[0].lower()):
-                                new_items.append({"ru_accent": row[0].strip(), "vi": row[1].strip(), "en": row[2].strip() if len(row) > 2 else ""})
-                        cnt = add_vocab_items_to_notebook(new_items)
-                        st.toast(f"Đã nhập {cnt} từ mới từ CSV.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Lỗi đọc CSV: {exc}")
-
-            if saved_list:
-                f_c1, f_c2 = st.columns([1.6, 1.1])
-                with f_c1:
-                    q_my = st.text_input("Tìm trong sổ của bạn", placeholder="Gõ tiếng Nga hoặc tiếng Việt...", label_visibility="collapsed")
-                with f_c2:
-                    my_filter = st.selectbox("Lọc", ["Tất cả", "Cần ôn hôm nay", "Đã thuộc"], label_visibility="collapsed")
-
-                filtered_my = []
-                for i, v in enumerate(saved_list):
-                    if my_filter == "Cần ôn hôm nay" and not is_vocab_due_today(v):
-                        continue
-                    if my_filter == "Đã thuộc" and not v.get("mastered"):
-                        continue
-                    if q_my.strip() and q_my.lower() not in v["ru_accent"].lower() and q_my.lower() not in v["vi"].lower():
-                        continue
-                    filtered_my.append((i, v))
-
-                st.download_button(
-                    f"Xuất {len(saved_list)} từ ra CSV (Anki / Excel)",
-                    data=export_vocab_to_anki_csv(saved_list),
-                    file_name="tu_vung_anki.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
-
-                per_page = 20
-                total_filtered = len(filtered_my)
-                total_pages = max(1, (total_filtered + per_page - 1) // per_page)
-                cur_page = max(1, min(int(st.session_state.get("vocab_page", 1)), total_pages))
-                st.session_state["vocab_page"] = cur_page
-                start_i = (cur_page - 1) * per_page
-                page_items = filtered_my[start_i : start_i + per_page]
-
-                for orig_i, v in page_items:
-                    rc1, rc2, rc3 = st.columns([3.5, 1.25, 0.65])
-                    with rc1:
-                        st.markdown(f"**{v['ru_accent']}** — {v['vi']}")
-                    with rc2:
-                        st_lbl = "Đã thuộc" if v.get("mastered") else "Chưa thuộc"
-                        if st.button(st_lbl, key=f"tog_v_{orig_i}", use_container_width=True):
-                            saved_list[orig_i]["mastered"] = not v.get("mastered", False)
-                            saved_list[orig_i]["level"] = 2 if saved_list[orig_i]["mastered"] else 0
-                            saved_list[orig_i]["next_review"] = (
-                                (datetime.now() + timedelta(days=5)).strftime("%Y-%m-%d")
-                                if saved_list[orig_i]["mastered"]
-                                else datetime.now().strftime("%Y-%m-%d")
-                            )
-                            sync_current_account_to_db()
-                            st.rerun()
-                    with rc3:
-                        if st.button("×", key=f"del_v_{orig_i}", use_container_width=True):
-                            saved_list.pop(orig_i)
-                            sync_current_account_to_db()
-                            st.rerun()
-
-                if total_pages > 1:
-                    pg1, pg2, pg3 = st.columns([1.2, 1.4, 1.2])
-                    with pg1:
-                        if st.button("← Trang trước", key="vocab_prev_page", disabled=cur_page <= 1, use_container_width=True):
-                            st.session_state["vocab_page"] = cur_page - 1
-                            st.rerun()
-                    with pg2:
-                        st.markdown(f"<div style='text-align:center;padding-top:6px;font-size:0.88rem;'>Trang {cur_page} / {total_pages}</div>", unsafe_allow_html=True)
-                    with pg3:
-                        if st.button("Trang sau →", key="vocab_next_page", disabled=cur_page >= total_pages, use_container_width=True):
-                            st.session_state["vocab_page"] = cur_page + 1
-                            st.rerun()
-            else:
-                st.caption("Sổ từ vựng đang trống. Hãy lưu từ sau khi tra ở Tab 1, lưu từ kho bên phải hoặc thêm thủ công.")
-
-        with col_right:
-            st.markdown(f"#### Tra nhanh kho từ vựng ({total_library_words} từ)")
-            lib_filter_opts = ["Tất cả 11 bộ + Tiếng lóng"] + all_deck_names + ["30 từ lóng sinh viên Nga"]
-            lib_src = st.selectbox("Chọn chủ đề tra nhanh", options=lib_filter_opts, label_visibility="collapsed", key="lib_browse_src")
-            q_lib = st.text_input("Tìm thuật ngữ Nga / Việt / Anh", placeholder="VD: остойчивость, tích phân, thân tàu, препод...", label_visibility="collapsed", key="lib_search_q")
-
-            if lib_src == "Tất cả 11 bộ + Tiếng lóng":
-                browse_items = [it for d in ALL_VOCAB_DECKS.values() for it in d] + slang_deck
-            elif lib_src in ALL_VOCAB_DECKS:
-                browse_items = ALL_VOCAB_DECKS[lib_src]
-            else:
-                browse_items = slang_deck
-
-            ql = q_lib.strip().lower()
-            matched_lib = [
-                x for x in browse_items
-                if not ql
-                or ql in str(x.get("ru_accent", "")).lower()
-                or ql in str(x.get("vi", "")).lower()
-                or ql in str(x.get("en", "")).lower()
-                or ql in str(x.get("pronunciation", "")).lower()
-            ]
-            st.caption(f"Hiển thị {min(len(matched_lib), 60)} / {len(matched_lib)} thuật ngữ khớp")
-            rows = "".join(
-                f"<tr><td><b>{esc(x.get('ru_accent',''))}</b>"
-                + (f"<br/><span style='font-size:0.78rem;opacity:0.78;'>{esc(x.get('pronunciation',''))}</span>" if x.get("pronunciation") else "")
-                + f"</td><td>{esc(x.get('vi',''))}</td></tr>"
-                for x in matched_lib[:60]
-            )
-            render_html(
-                f"""
-                <div class="clean-card" style="padding:0;max-height:440px;overflow-y:auto;">
-                    <table class="clean-table" style="margin-top:0;">
-                        <thead><tr><th>Tiếng Nga &amp; Phiên âm</th><th>Nghĩa tiếng Việt</th></tr></thead>
-                        <tbody>{rows}</tbody>
-                    </table>
-                </div>
-                """
-            )
 
 def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: bool = False) -> None:
     kind_labels = {"word": "Tra từ", "sentence": "Phân tích câu", "paragraph": "Dịch đoạn văn"}
