@@ -546,6 +546,8 @@ def main() -> None:
     tab1, tab2, tab3 = st.tabs(["Dịch & Ngữ pháp", "Từ vựng & Ôn tập", "Kiến thức tiếng Nga"])
 
     with tab1:
+        if not st.session_state.get("auth_username"):
+            st.markdown('<div class="am-quick-label">Đăng nhập để lưu lịch sử và sổ từ vựng: mở thanh bên bằng mũi tên « » ở góc trên bên trái.</div>', unsafe_allow_html=True)
         dir_c1, dir_c2 = st.columns([5, 1])
         with dir_c1:
             direction = st.selectbox(
@@ -589,6 +591,16 @@ def main() -> None:
             label_visibility="collapsed",
             placeholder="Nhập từ, câu hoặc đoạn văn (tiếng Nga hay tiếng Việt đều tự nhận diện chuẩn) để dịch, chia 6 cách, chia động từ và xem ví dụ...",
         )
+
+        if not source_text.strip() and not st.session_state.get("last_translation_result"):
+            st.markdown('<div class="am-quick-label">Thử nhanh một ví dụ:</div>', unsafe_allow_html=True)
+            quick_samples = ["Привет, как дела?", "корабль", "Спасибо большое", "Tôi đang học tiếng Nga"]
+            q_cols = st.columns(len(quick_samples))
+            for q_idx, (q_col, q_text) in enumerate(zip(q_cols, quick_samples)):
+                with q_col:
+                    if st.button(q_text, key=f"quick_sample_{q_idx}", use_container_width=True):
+                        st.session_state["pending_input_text"] = q_text
+                        st.rerun()
 
         b1, b2, b3, b4 = st.columns([1.8, 1.4, 1.0, 2.8])
         with b1:

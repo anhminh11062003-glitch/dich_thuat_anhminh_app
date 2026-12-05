@@ -661,9 +661,14 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             gap: 6px;
             border-bottom: 1px solid {border_light} !important;
             padding-bottom: 8px;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            scrollbar-width: none;
         }}
+        div[data-testid="stTabs"] div[role="tablist"]::-webkit-scrollbar {{ display: none; }}
         div[data-testid="stTabs"] button[data-baseweb="tab"] {{
+            flex-shrink: 0;
+            white-space: nowrap;
             background-color: transparent !important;
             border: 1px solid transparent !important;
             border-radius: 8px !important;
@@ -916,6 +921,22 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         div[data-testid="stExpander"] {{ transition: border-color .2s var(--am-ease); }}
         div[data-testid="stExpander"]:hover {{ border-color: {accent} !important; }}
 
+        button:focus-visible, [role="tab"]:focus-visible, [role="radio"]:focus-visible,
+        input[type="checkbox"]:focus-visible + div {{
+            outline: 2px solid {accent_ink} !important;
+            outline-offset: 2px !important;
+        }}
+        .am-quick-label {{ font-size: 0.82rem; color: {text_sub}; margin: 6px 0 2px 0; }}
+
+        @media (max-width: 768px) {{
+            div.stButton > button, div.stDownloadButton > button, div.stFormSubmitButton > button {{
+                min-height: 46px !important;
+            }}
+            textarea, input[type="text"], input[type="password"] {{ font-size: 16px !important; }}
+            div[data-testid="stRadio"] label {{ padding: 6px 0 !important; }}
+            div[data-testid="stTabs"] button[data-baseweb="tab"] {{ padding: 8px 12px !important; }}
+        }}
+
         @media (prefers-reduced-motion: reduce) {{
             *, *::before, *::after {{ animation: none !important; transition: none !important; }}
             .am-hl {{ background-size: 100% 38% !important; }}
@@ -976,7 +997,7 @@ def render_vocab_and_practice_tab() -> None:
     total_library_words = sum(len(v) for v in ALL_VOCAB_DECKS.values()) + len(RUSSIAN_SLANG_DICT)
 
     if not st.session_state.get("auth_username"):
-        st.info("Đăng nhập hoặc tạo tài khoản ở thanh bên trái để lưu vĩnh viễn và đồng bộ Sổ từ vựng + Lịch sử trên mọi thiết bị.")
+        st.info("Đăng nhập hoặc tạo tài khoản (mở thanh bên bằng mũi tên « » ở góc trên bên trái) để lưu vĩnh viễn và đồng bộ Sổ từ vựng + Lịch sử trên mọi thiết bị.")
 
     render_html(
         f"""
