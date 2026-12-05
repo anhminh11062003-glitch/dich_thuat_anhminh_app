@@ -522,7 +522,7 @@ def main() -> None:
             f"""
             <div class="minimal-header" style="margin-bottom:8px;">
                 <div>
-                    <h1 class="minimal-title">Anh Minh Translate</h1>
+                    <h1 class="minimal-title">Anh Minh <span class="am-hl">Translate</span></h1>
                     <div class="minimal-sub">Dịch nhanh Nga – Việt, chia 6 cách, đồng nghĩa/trái nghĩa &amp; ôn tập từ vựng đồng bộ</div>
                 </div>
                 <div class="author-chip">
