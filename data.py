@@ -504,6 +504,17 @@ VOCAB_DECK_CATEGORIES: Dict[str, List[str]] = {
     ],
 }
 
+# Bổ sung cho 12 bộ cũ: bản dịch ví dụ tiếng Việt + cấp độ CEFR (nội dung nằm trong vocab_extras.py).
+from vocab_extras import OLD_DECK_CEFR, OLD_EXAMPLE_VI  # noqa: E402
+
+for _deck_name, _deck_items in ALL_VOCAB_DECKS.items():
+    _deck_no = int(_deck_name.split(".")[0])
+    for _item in _deck_items:
+        _example_vi = OLD_EXAMPLE_VI.get(_item["ru_accent"])
+        if _example_vi:
+            _item.setdefault("example_vi", _example_vi)
+        _item.setdefault("cefr", OLD_DECK_CEFR.get(_deck_no, "A2"))
+
 # Các bộ mở rộng (từ số 13 trở đi) nằm trong vocab_decks.py, chia 4 nhóm chủ đề mới.
 from vocab_decks import NEW_VOCAB_CATEGORIES, NEW_VOCAB_DECKS  # noqa: E402
 

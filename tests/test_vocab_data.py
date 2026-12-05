@@ -109,3 +109,9 @@ def test_categories_only_list_existing_decks_and_cover_all_of_them():
 def test_new_decks_add_about_a_thousand_words():
     total = sum(len(items) for items in NEW_VOCAB_DECKS.values())
     assert total >= 1000, f"Chỉ có {total} từ mới (mục tiêu ≥ 1000)"
+
+
+def test_every_word_has_vietnamese_example_translation_and_cefr_level():
+    for deck, item in _all_items():
+        assert str(item.get("example_vi", "")).strip(), f"{deck}: thiếu bản dịch ví dụ ở {item['ru_accent']}"
+        assert item.get("cefr") in CEFR_LEVELS, f"{deck}: cấp độ sai ở {item['ru_accent']}: {item.get('cefr')}"
