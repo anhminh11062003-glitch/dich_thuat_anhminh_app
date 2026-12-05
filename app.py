@@ -92,6 +92,7 @@ def init_session_state(cookie_manager: Any = None) -> None:
         "demo_usage": {"date": datetime.now().strftime("%Y-%m-%d"), "count": 0},
         "translation_history": [],
         "saved_vocab_notebook": [],
+        "study_log": {},
         "flashcard_index": 0,
         "vocab_page": 1,
         "flashcard_show_back": False,

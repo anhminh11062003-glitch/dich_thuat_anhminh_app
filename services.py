@@ -13,6 +13,7 @@ import hmac
 import html
 import io
 import json
+import logging
 import os
 import random
 import re
@@ -25,6 +26,8 @@ import urllib.parse
 import urllib.request
 
 import streamlit as st
+
+logger = logging.getLogger("anhminh")
 
 try:
     from deep_translator import GoogleTranslator
@@ -475,6 +478,7 @@ def sync_current_account_to_db() -> None:
         "theme_mode": st.session_state.get("theme_mode", "light"),
         "is_author_admin": bool(st.session_state.get("is_author_admin", False)),
         "demo_usage": get_demo_usage_today(),
+        "study_log": st.session_state.get("study_log", {}),
         "vocab_notebook": st.session_state.get("saved_vocab_notebook", [])[:500],
         "translation_history": st.session_state.get("translation_history", [])[:MAX_HISTORY_ITEMS],
     }
@@ -516,6 +520,7 @@ def apply_user_payload_to_session(username: str, payload: Dict[str, Any]) -> Non
                 st.query_params["a"] = create_admin_token()
         except Exception:
             pass
+    st.session_state["study_log"] = payload.get("study_log") if isinstance(payload.get("study_log"), dict) else {}
     st.session_state["saved_vocab_notebook"] = payload.get("vocab_notebook") if isinstance(payload.get("vocab_notebook"), list) else []
     st.session_state["translation_history"] = payload.get("translation_history") if isinstance(payload.get("translation_history"), list) else []
     try:
@@ -816,6 +821,15 @@ def fast_free_translate(text: str, src: str, tgt: str) -> str:
     return "Máy chủ dịch miễn phí đang tạm bận. Vui lòng thử lại sau vài giây."
 
 
+MAX_GEMINI_ATTEMPTS = 3
+RETRYABLE_HTTP_CODES = (429, 500, 502, 503, 504)
+
+
+def compute_backoff_delay(attempt: int, base: float = 0.6) -> float:
+    """Thời gian chờ tăng gấp đôi sau mỗi lần thử (0.6s, 1.2s, 2.4s...) kèm nhiễu ngẫu nhiên nhỏ."""
+    return base * (2 ** max(0, attempt)) + random.uniform(0, 0.2)
+
+
 def call_gemini_fast_rest(
     api_key: str,
     prompt_text: str,
@@ -849,7 +863,7 @@ def call_gemini_fast_rest(
             gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
 
         payload = {"contents": [{"parts": [{"text": prompt_text}]}], "generationConfig": gen_cfg}
-        for attempt in range(2):
+        for attempt in range(MAX_GEMINI_ATTEMPTS):
             try:
                 req = urllib.request.Request(
                     url, data=json.dumps(payload).encode("utf-8"),
@@ -863,6 +877,8 @@ def call_gemini_fast_rest(
                         if resp_parts and "text" in resp_parts[0]:
                             st.session_state["pinned_gemini_model"] = model_name
                             return resp_parts[0]["text"], None, model_name
+                    last_error = "Gemini trả về phản hồi rỗng."
+                    break
             except urllib.error.HTTPError as http_err:
                 err_body = ""
                 try:
@@ -870,6 +886,7 @@ def call_gemini_fast_rest(
                 except Exception:
                     pass
                 last_error = f"HTTP {http_err.code}: {err_body[:160]}"
+                logger.warning("Gemini %s HTTP %s (lần %d)", model_name, http_err.code, attempt + 1)
                 if "API_KEY_INVALID" in err_body:
                     return None, "Gemini API Key không chính xác.", ""
                 if "location is not supported" in err_body.lower():
@@ -877,12 +894,20 @@ def call_gemini_fast_rest(
                 if http_err.code == 400 and ("thinkingConfig" in err_body or "responseMimeType" in err_body):
                     payload["generationConfig"] = {"temperature": temperature}
                     continue
-                if http_err.code in (429, 503) and attempt == 0:
-                    time.sleep(0.6)
+                if http_err.code in RETRYABLE_HTTP_CODES and attempt < MAX_GEMINI_ATTEMPTS - 1:
+                    time.sleep(compute_backoff_delay(attempt))
+                    continue
+                break
+            except (urllib.error.URLError, TimeoutError) as net_err:
+                last_error = f"Lỗi mạng: {net_err}"
+                logger.warning("Gemini %s lỗi mạng (lần %d): %s", model_name, attempt + 1, net_err)
+                if attempt < MAX_GEMINI_ATTEMPTS - 1:
+                    time.sleep(compute_backoff_delay(attempt))
                     continue
                 break
             except Exception as exc:
                 last_error = str(exc)
+                logger.warning("Gemini %s lỗi không mong đợi: %s", model_name, exc)
                 break
     return None, last_error or "Không nhận được phản hồi từ Gemini API.", ""
 
@@ -1278,36 +1303,65 @@ def is_vocab_due_today(item: Dict[str, Any], today_str: Optional[str] = None) ->
     return not bool(item.get("mastered", False))
 
 
+REVIEW_INTERVAL_DAYS = (1, 3, 7, 14, 30)
+
+
+def compute_review_update(item: Dict[str, Any], rating: int, now_dt: Optional[datetime] = None) -> Dict[str, Any]:
+    """Tính trạng thái ôn mới (hàm thuần, không đụng session).
+    rating: 0=Chưa nhớ (ôn lại hôm nay), 1=Nhớ mang máng (giữ mức, +1 ngày), 2=Thuộc kỹ (lên mức, giãn khoảng ôn).
+    Trường cũ thiếu (ease, reviews, lapses) được gán mặc định nên dữ liệu người dùng cũ vẫn dùng được."""
+    now_dt = now_dt or datetime.now()
+    today = now_dt.strftime("%Y-%m-%d")
+    level = max(0, int(item.get("level", 0) or 0))
+    reviews = int(item.get("reviews", 0) or 0) + 1
+    lapses = int(item.get("lapses", 0) or 0)
+    if rating <= 0:
+        level, lapses, mastered, next_review = 0, lapses + 1, False, today
+    elif rating == 1:
+        mastered = False
+        next_review = (now_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+    else:
+        level = min(level + 1, len(REVIEW_INTERVAL_DAYS))
+        mastered = level >= 2
+        next_review = (now_dt + timedelta(days=REVIEW_INTERVAL_DAYS[level - 1])).strftime("%Y-%m-%d")
+    return {"level": level, "reviews": reviews, "lapses": lapses, "mastered": mastered, "next_review": next_review}
+
+
+def record_study_activity(count: int = 1) -> None:
+    """Ghi số thẻ đã ôn theo ngày (giữ 60 ngày gần nhất) để tính streak và biểu đồ."""
+    log = st.session_state.get("study_log")
+    if not isinstance(log, dict):
+        log = {}
+    today = datetime.now().strftime("%Y-%m-%d")
+    log[today] = int(log.get(today, 0) or 0) + count
+    st.session_state["study_log"] = dict(sorted(log.items())[-60:])
+
+
+def compute_study_streak(log: Dict[str, Any], today: Optional[datetime] = None) -> int:
+    """Số ngày liên tiếp có ôn bài, tính đến hôm nay (hoặc hôm qua nếu hôm nay chưa ôn)."""
+    day = (today or datetime.now()).date()
+    if not log.get(day.strftime("%Y-%m-%d")):
+        day -= timedelta(days=1)
+    streak = 0
+    while log.get(day.strftime("%Y-%m-%d")):
+        streak += 1
+        day -= timedelta(days=1)
+    return streak
+
+
 def apply_vocab_review_rating(ru_accent: str, rating: int) -> None:
-    """Cập nhật lịch nhắc ôn 3 mức độ nhớ: 0=Chưa nhớ (hôm nay), 1=Nhớ mang máng (+1 ngày), 2=Thuộc kỹ (+5 ngày)."""
+    """Cập nhật lịch ôn theo khoảng giãn dần (1, 3, 7, 14, 30 ngày) dựa trên mức nhớ 0/1/2."""
     saved_list = st.session_state.get("saved_vocab_notebook")
     if not isinstance(saved_list, list):
         return
-    now_dt = datetime.now()
-    today = now_dt.strftime("%Y-%m-%d")
-    target_idx = None
-    for idx, item in enumerate(saved_list):
-        if item.get("ru_accent") == ru_accent:
-            target_idx = idx
-            break
+    target_idx = next((i for i, it in enumerate(saved_list) if it.get("ru_accent") == ru_accent), None)
     if target_idx is None:
         return
-
     item = saved_list[target_idx]
+    item.update(compute_review_update(item, rating))
     if rating <= 0:
-        item["level"] = 0
-        item["mastered"] = False
-        item["next_review"] = today
         saved_list.append(saved_list.pop(target_idx))
-    elif rating == 1:
-        item["level"] = 1
-        item["mastered"] = False
-        item["next_review"] = (now_dt + timedelta(days=1)).strftime("%Y-%m-%d")
-    else:
-        item["level"] = 2
-        item["mastered"] = True
-        item["next_review"] = (now_dt + timedelta(days=5)).strftime("%Y-%m-%d")
-
+    record_study_activity()
     sync_current_account_to_db()
 
 
@@ -1352,11 +1406,18 @@ def export_vocab_to_anki_csv(vocab_list: List[Dict[str, str]]) -> bytes:
     return ("\ufeff" + output.getvalue()).encode("utf-8")
 
 
+def pick_quiz_target(pool: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Chọn từ ra đề, ưu tiên từ đến hạn ôn và từ hay sai (lapses) thay vì ngẫu nhiên đều."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    weights = [1 + (3 if is_vocab_due_today(x, today) else 0) + 2 * int(x.get("lapses", 0) or 0) for x in pool]
+    return random.choices(pool, weights=weights, k=1)[0]
+
+
 def _generate_quiz_question(pool: List[Dict[str, Any]], quiz_dir: str = "ru_to_vi") -> Optional[Dict[str, Any]]:
     valid_pool = [x for x in pool if str(x.get("ru_accent", "")).strip() and str(x.get("vi", "")).strip()]
     if len(valid_pool) < 4:
         return None
-    target = random.choice(valid_pool)
+    target = pick_quiz_target(valid_pool)
     others = [x for x in valid_pool if x["ru_accent"] != target["ru_accent"]]
     if len(others) < 3:
         return None
