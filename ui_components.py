@@ -390,47 +390,60 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         }
         """
 
+    # Bảng màu & chuyển động lấy theo trang tham chiếu nhatanh.ai: giấy kem / xanh navy + điểm nhấn ngọc bích.
     if theme_mode == "dark":
         c_scheme = "dark"
-        bg_page = "#0B0B0D"
-        bg_surface = "#141417"
-        bg_subtle = "#1C1C21"
-        bg_sidebar = "#111114"
-        text_main = "#FAFAFA"
-        text_sub = "#D4D4D8"
-        text_muted = "#A1A1AA"
-        border_light = "#27272A"
-        border_strong = "#3F3F46"
-        btn_pri_bg = "#FAFAFA"
-        btn_pri_fg = "#0B0B0D"
-        btn_pri_hover = "#E4E4E7"
-        btn_sec_bg = "#18181B"
-        btn_sec_fg = "#FAFAFA"
-        btn_sec_hover = "#27272A"
-        link_color = "#60A5FA"
+        bg_page = "#061323"
+        bg_surface = "#0E2139"
+        bg_subtle = "#0B1C31"
+        bg_sidebar = "#0B1C31"
+        text_main = "#EFE7D4"
+        text_sub = "#9EABBC"
+        text_muted = "#8391A5"
+        border_light = "#1E3350"
+        border_strong = "#61799C"
+        btn_pri_bg = "#35BE8E"
+        btn_pri_fg = "#061323"
+        btn_pri_hover = "#6EE7B7"
+        btn_sec_bg = "#0E2139"
+        btn_sec_fg = "#EFE7D4"
+        btn_sec_hover = "#1E3350"
+        link_color = "#5ED3A7"
+        accent = "#35BE8E"
+        accent_ink = "#5ED3A7"
+        accent_soft = "rgba(53,190,142,0.30)"
+        hl_band = "rgba(53,190,142,0.50)"
+        dots = "rgba(239,231,212,0.07)"
+        shadow = "rgba(0,0,0,0.45)"
     else:
         c_scheme = "light"
-        bg_page = "#FAF9F6"
-        bg_surface = "#FFFFFF"
-        bg_subtle = "#F4F3EE"
-        bg_sidebar = "#F4F3EE"
-        text_main = "#18181B"
-        text_sub = "#52525B"
-        text_muted = "#71717A"
-        border_light = "#E5E4DF"
-        border_strong = "#D4D4D8"
-        btn_pri_bg = "#18181B"
-        btn_pri_fg = "#FFFFFF"
-        btn_pri_hover = "#27272A"
-        btn_sec_bg = "#FFFFFF"
-        btn_sec_fg = "#18181B"
-        btn_sec_hover = "#F4F3EE"
-        link_color = "#1D4ED8"
+        bg_page = "#F4EEE1"
+        bg_surface = "#FBF8F1"
+        bg_subtle = "#EBE3D0"
+        bg_sidebar = "#EBE3D0"
+        text_main = "#0B1A2E"
+        text_sub = "#4A576B"
+        text_muted = "#66728A"
+        border_light = "#D9CFB9"
+        border_strong = "#857B69"
+        btn_pri_bg = "#35BE8E"
+        btn_pri_fg = "#061323"
+        btn_pri_hover = "#6EE7B7"
+        btn_sec_bg = "#FBF8F1"
+        btn_sec_fg = "#0B1A2E"
+        btn_sec_hover = "#EBE3D0"
+        link_color = "#0E7556"
+        accent = "#35BE8E"
+        accent_ink = "#0E7556"
+        accent_soft = "rgba(53,190,142,0.28)"
+        hl_band = "rgba(53,190,142,0.50)"
+        dots = "rgba(11,26,46,0.07)"
+        shadow = "rgba(11,26,46,0.22)"
 
     render_html(
         f"""
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap');
 
         {hide_admin_chrome}
 
@@ -439,12 +452,12 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {{
             background-color: {bg_page} !important;
             color: {text_main} !important;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            font-family: 'Be Vietnam Pro', 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
         }}
 
         span:not([data-testid="stIconMaterial"]):not(.material-icons),
         p, div, label, li, td, th, h1, h2, h3, h4, h5, h6 {{
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            font-family: 'Be Vietnam Pro', 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
         }}
 
         span[data-testid="stIconMaterial"], .material-icons {{
@@ -812,6 +825,101 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         }}
         .stat-num {{ font-size: 1.35rem; font-weight: 700; color: {text_main}; }}
         .stat-lbl {{ font-size: 0.78rem; color: {text_sub}; margin-top: 2px; }}
+
+        /* ===== Chuyển động & phong cách (tham chiếu nhatanh.ai) ===== */
+        :root {{
+            --am-ease: cubic-bezier(.22,.8,.24,1);
+            --am-spring: cubic-bezier(.34,1.56,.64,1);
+        }}
+        @keyframes am-pop {{
+            0% {{ opacity: 0; transform: translateY(16px) scale(.94); }}
+            100% {{ opacity: 1; transform: none; }}
+        }}
+        @keyframes am-sweep {{ to {{ background-size: 100% 38%; }} }}
+
+        [data-testid="stAppViewContainer"] {{
+            background-image: radial-gradient({dots} 1px, transparent 1px) !important;
+            background-size: 28px 28px !important;
+        }}
+
+        .minimal-title, .flashcard-word, .stat-num {{
+            font-family: 'Fraunces', 'Noto Serif', Georgia, serif !important;
+        }}
+        .minimal-title {{ letter-spacing: -0.02em; }}
+        .am-hl {{
+            background-image: linear-gradient({hl_band}, {hl_band});
+            background-repeat: no-repeat;
+            background-position: 0 88%;
+            background-size: 0% 38%;
+            padding: 0 0.08em;
+            animation: am-sweep .9s var(--am-ease) .35s forwards;
+        }}
+        .stat-num {{ color: {accent_ink} !important; }}
+        .clean-label, .example-tag {{
+            font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace !important;
+            font-size: 0.72rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase;
+        }}
+        .note-callout {{ border-left-color: {accent} !important; }}
+
+        .clean-card {{ border-radius: 14px; }}
+        .flashcard-minimal {{ border-radius: 20px; }}
+        .sidebar-author-box {{ border-radius: 14px; }}
+        .clean-card, .flashcard-minimal, .author-chip, .note-callout {{
+            animation: am-pop .55s var(--am-spring) both;
+        }}
+        .stat-box {{
+            animation: am-pop .55s var(--am-spring) both;
+            transition: transform .35s var(--am-spring), border-color .2s var(--am-ease), box-shadow .25s var(--am-ease);
+        }}
+        .stat-box:nth-child(2) {{ animation-delay: .06s; }}
+        .stat-box:nth-child(3) {{ animation-delay: .12s; }}
+        .stat-box:hover, .flashcard-minimal:hover {{
+            transform: translateY(-3px);
+            border-color: {accent} !important;
+            box-shadow: 0 14px 28px -16px {shadow};
+        }}
+        .flashcard-minimal {{ transition: transform .35s var(--am-spring), border-color .2s var(--am-ease), box-shadow .25s var(--am-ease); }}
+
+        div.stButton > button, div.stDownloadButton > button, div.stFormSubmitButton > button {{
+            border-radius: 10px !important;
+            transition: transform .15s var(--am-spring), background-color .15s var(--am-ease),
+                        border-color .15s var(--am-ease), box-shadow .25s var(--am-ease) !important;
+        }}
+        div.stButton > button:hover, div.stDownloadButton > button:hover, div.stFormSubmitButton > button:hover {{
+            transform: translateY(-1px);
+            border-color: {accent} !important;
+        }}
+        div.stButton > button:active, div.stDownloadButton > button:active, div.stFormSubmitButton > button:active {{
+            transform: scale(.97);
+        }}
+        div.stButton > button[kind="primary"]:hover, div.stFormSubmitButton > button[kind="primary"]:hover {{
+            box-shadow: 0 8px 20px -10px {accent};
+        }}
+
+        textarea:focus, input[type="text"]:focus, input[type="password"]:focus {{
+            border-color: {accent_ink} !important;
+            box-shadow: 0 0 0 3px {accent_soft} !important;
+        }}
+        div[data-baseweb="textarea"]:focus-within, div[data-baseweb="input"]:focus-within,
+        div[data-baseweb="select"] > div:focus-within {{
+            border-color: {accent_ink} !important;
+            box-shadow: 0 0 0 3px {accent_soft} !important;
+        }}
+        textarea, input[type="text"], input[type="password"], div[data-baseweb="select"] > div {{
+            transition: border-color .2s var(--am-ease), box-shadow .25s var(--am-ease) !important;
+        }}
+
+        div[data-testid="stTabs"] button[data-baseweb="tab"] {{
+            transition: background-color .25s var(--am-ease), transform .35s var(--am-spring) !important;
+        }}
+        div[data-testid="stTabs"] button[data-baseweb="tab"]:hover {{ transform: translateY(-1px); }}
+        div[data-testid="stExpander"] {{ transition: border-color .2s var(--am-ease); }}
+        div[data-testid="stExpander"]:hover {{ border-color: {accent} !important; }}
+
+        @media (prefers-reduced-motion: reduce) {{
+            *, *::before, *::after {{ animation: none !important; transition: none !important; }}
+            .am-hl {{ background-size: 100% 38% !important; }}
+        }}
 
         @media (max-width: 768px) {{
             .main .block-container {{ padding: 1rem 0.85rem 2.5rem 0.85rem !important; }}
