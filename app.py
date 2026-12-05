@@ -77,6 +77,14 @@ from ui_components import (
 )
 
 
+DIRECTION_SHORT_LABELS: Dict[str, str] = {
+    DIRECTION_OPTIONS[0]: "Tự động",
+    DIRECTION_OPTIONS[1]: "Nga → Việt",
+    DIRECTION_OPTIONS[2]: "Việt → Nga",
+    DIRECTION_OPTIONS[3]: "Đối chiếu 3 ngôn ngữ",
+}
+
+
 def init_session_state(cookie_manager: Any = None) -> None:
     defaults: Dict[str, Any] = {
         "auth_username": "",
@@ -516,7 +524,7 @@ def main() -> None:
                     st.rerun()
 
     # HEADER + NÚT BẬT/TẮT NỀN SÁNG/TỐI
-    hdr_c1, hdr_c2 = st.columns([5.2, 1.1])
+    hdr_c1, hdr_c2 = st.columns([8, 0.8])
     with hdr_c1:
         render_html(
             f"""
@@ -537,73 +545,99 @@ def main() -> None:
         )
     with hdr_c2:
         st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
-        toggle_txt = "☀ Nền sáng" if is_dark else "☾ Nền tối"
-        if st.button(toggle_txt, key="top_theme_toggle", use_container_width=True):
+        if st.button("☀" if is_dark else "☾", key="top_theme_toggle", use_container_width=True,
+                     help="Chuyển sang nền sáng" if is_dark else "Chuyển sang nền tối"):
             st.session_state["theme_mode"] = "light" if is_dark else "dark"
             sync_current_account_to_db()
             st.rerun()
 
-    tab1, tab2, tab3 = st.tabs(["Dịch & Ngữ pháp", "Từ vựng & Ôn tập", "Kiến thức tiếng Nga"])
+    tab1, tab2, tab3 = st.tabs([":material/translate: Dịch & Ngữ pháp", ":material/school: Từ vựng & Ôn tập", ":material/menu_book: Kiến thức tiếng Nga"])
 
     with tab1:
-        dir_c1, dir_c2 = st.columns([5, 1])
-        with dir_c1:
-            direction = st.selectbox(
-                "Chiều dịch",
-                options=DIRECTION_OPTIONS,
-                index=DIRECTION_OPTIONS.index(st.session_state["selected_direction"]),
+        if not st.session_state.get("auth_username"):
+            st.markdown('<div class="am-quick-label">Đăng nhập để lưu lịch sử và sổ từ vựng: mở thanh bên bằng mũi tên « » ở góc trên bên trái.</div>', unsafe_allow_html=True)
+
+        if "dir_pills" not in st.session_state:
+            st.session_state["dir_pills"] = st.session_state["selected_direction"]
+        if "level_pills" not in st.session_state:
+            st.session_state["level_pills"] = "Người mới (A0–A1)" if st.session_state.get("learner_level", "beginner") == "beginner" else "Chuyên sâu"
+
+        with st.container(border=True):
+            # Bước 1 · Chiều dịch
+            render_html('<div class="am-step"><span class="am-step-no">01</span>Chiều dịch</div>')
+            dir_c1, dir_c2 = st.columns([8, 1])
+            with dir_c1:
+                direction = st.radio(
+                    "Chiều dịch",
+                    options=DIRECTION_OPTIONS,
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    key="dir_pills",
+                    format_func=lambda d: DIRECTION_SHORT_LABELS.get(d, d),
+                )
+                st.session_state["selected_direction"] = direction
+            with dir_c2:
+                if st.button("⇄", key="swap_dir", use_container_width=True, help="Đổi chiều dịch Nga ⇄ Việt"):
+                    st.session_state["dir_pills"] = (
+                        DIRECTION_OPTIONS[2] if st.session_state["dir_pills"] == DIRECTION_OPTIONS[1] else DIRECTION_OPTIONS[1]
+                    )
+                    st.rerun()
+
+            # Bước 2 · Nội dung
+            render_html('<div class="am-step"><span class="am-step-no">02</span>Nội dung cần dịch</div>')
+            if "pending_input_text" in st.session_state:
+                st.session_state["input_text_area"] = st.session_state.pop("pending_input_text")
+
+            source_text = st.text_area(
+                "Nội dung cần dịch",
+                key="input_text_area",
+                height=145,
                 label_visibility="collapsed",
-            )
-            st.session_state["selected_direction"] = direction
-        with dir_c2:
-            if st.button("⇄ Đổi chiều", use_container_width=True):
-                if st.session_state["selected_direction"] == DIRECTION_OPTIONS[1]:
-                    st.session_state["selected_direction"] = DIRECTION_OPTIONS[2]
-                else:
-                    st.session_state["selected_direction"] = DIRECTION_OPTIONS[1]
-                st.rerun()
-
-        opt_c1, opt_c2 = st.columns([2.3, 1.5])
-        with opt_c1:
-            level_label = st.radio(
-                "Chế độ giải thích",
-                options=["Người mới (A0–A1)", "Chuyên sâu"],
-                index=0 if st.session_state.get("learner_level", "beginner") == "beginner" else 1,
-                horizontal=True,
-                label_visibility="collapsed",
-            )
-            st.session_state["learner_level"] = "beginner" if "Người mới" in level_label else "advanced"
-        with opt_c2:
-            st.session_state["tts_slow_mode"] = st.checkbox(
-                "Đọc chậm (A0–A1)",
-                value=bool(st.session_state.get("tts_slow_mode", False)),
+                placeholder="Nhập từ, câu hoặc đoạn văn (tiếng Nga hay tiếng Việt đều tự nhận diện chuẩn) để dịch, chia 6 cách, chia động từ và xem ví dụ...",
             )
 
-        if "pending_input_text" in st.session_state:
-            st.session_state["input_text_area"] = st.session_state.pop("pending_input_text")
+            if not source_text.strip() and not st.session_state.get("last_translation_result"):
+                st.markdown('<div class="am-quick-label">Thử nhanh một ví dụ:</div>', unsafe_allow_html=True)
+                quick_samples = ["Привет, как дела?", "корабль", "Спасибо большое", "Tôi đang học tiếng Nga"]
+                q_cols = st.columns(len(quick_samples))
+                for q_idx, (q_col, q_text) in enumerate(zip(q_cols, quick_samples)):
+                    with q_col:
+                        if st.button(q_text, key=f"quick_sample_{q_idx}", use_container_width=True):
+                            st.session_state["pending_input_text"] = q_text
+                            st.rerun()
 
-        source_text = st.text_area(
-            "Nội dung cần dịch",
-            key="input_text_area",
-            height=145,
-            label_visibility="collapsed",
-            placeholder="Nhập từ, câu hoặc đoạn văn (tiếng Nga hay tiếng Việt đều tự nhận diện chuẩn) để dịch, chia 6 cách, chia động từ và xem ví dụ...",
-        )
+            # Bước 3 · Mức giải thích
+            render_html('<div class="am-step"><span class="am-step-no">03</span>Mức giải thích &amp; phát âm</div>')
+            opt_c1, opt_c2 = st.columns([2.3, 1.5])
+            with opt_c1:
+                level_label = st.radio(
+                    "Chế độ giải thích",
+                    options=["Người mới (A0–A1)", "Chuyên sâu"],
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    key="level_pills",
+                )
+                st.session_state["learner_level"] = "beginner" if "Người mới" in level_label else "advanced"
+            with opt_c2:
+                st.session_state["tts_slow_mode"] = st.checkbox(
+                    "Đọc chậm khi nghe (A0–A1)",
+                    value=bool(st.session_state.get("tts_slow_mode", False)),
+                )
 
-        b1, b2, b3, b4 = st.columns([1.8, 1.4, 1.0, 2.8])
-        with b1:
-            translate_clicked = st.button("Dịch & Phân tích", type="primary", use_container_width=True)
-        with b2:
-            tts_clicked = st.button("Nghe văn bản", type="secondary", use_container_width=True)
-        with b3:
-            if st.button("Xóa", type="secondary", use_container_width=True):
-                st.session_state["pending_input_text"] = ""
-                st.rerun()
-        with b4:
-            if source_text.strip():
-                k_map = {"word": "Từ / Cụm ngắn", "sentence": "Câu", "paragraph": "Đoạn văn"}
-                eff_preview = resolve_effective_direction(source_text, direction)
-                st.caption(f"{k_map[classify_input_type(source_text)]} · {eff_preview} · {len(source_text.split())} từ")
+            b1, b2, b3, b4 = st.columns([1.8, 1.4, 1.0, 2.8])
+            with b1:
+                translate_clicked = st.button("Dịch & Phân tích", type="primary", use_container_width=True)
+            with b2:
+                tts_clicked = st.button("Nghe văn bản", type="secondary", use_container_width=True)
+            with b3:
+                if st.button("Xóa", type="secondary", use_container_width=True):
+                    st.session_state["pending_input_text"] = ""
+                    st.rerun()
+            with b4:
+                if source_text.strip():
+                    k_map = {"word": "Từ / Cụm ngắn", "sentence": "Câu", "paragraph": "Đoạn văn"}
+                    eff_preview = resolve_effective_direction(source_text, direction)
+                    st.caption(f"{k_map[classify_input_type(source_text)]} · {eff_preview} · {len(source_text.split())} từ")
 
         if tts_clicked and source_text.strip():
             has_cyr = bool(re.search(r"[а-яА-ЯёЁ]", source_text))
