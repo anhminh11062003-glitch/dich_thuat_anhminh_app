@@ -41,6 +41,7 @@ from services import (
     add_vocab_items_to_notebook,
     apply_vocab_review_rating,
     create_admin_token,
+    compute_study_streak,
     create_session_token,
     export_vocab_to_anki_csv,
     generate_tts_audio,
@@ -242,7 +243,7 @@ def save_remembered_admin(cookie_manager: Any = None) -> None:
             cookie_manager.set(
                 "am_atok",
                 atok,
-                expires_at=datetime.now() + timedelta(days=365),
+                expires_at=datetime.now() + timedelta(days=30),
                 key="set_am_atok",
             )
         except Exception:
@@ -265,7 +266,7 @@ def save_remembered_admin(cookie_manager: Any = None) -> None:
             const a = {safe_atok};
             const isHttps = (location.protocol === "https:");
             const sec = isHttps ? "; Secure" : "";
-            const c = "am_atok=" + encodeURIComponent(a) + "; path=/; max-age=31536000; SameSite=Lax" + sec;
+            const c = "am_atok=" + encodeURIComponent(a) + "; path=/; max-age=2592000; SameSite=Lax" + sec;
             for (const w of [window.top, window.parent, window]) {{
                 try {{ if (w && w.localStorage) w.localStorage.setItem("am_admin_token", a); }} catch (e) {{}}
                 try {{ if (w && w.document) w.document.cookie = c; }} catch (e) {{}}
@@ -878,6 +879,17 @@ def render_vocab_and_practice_tab() -> None:
         </div>
         """
     )
+
+    study_log = st.session_state.get("study_log") or {}
+    streak = compute_study_streak(study_log)
+    today_cnt = int(study_log.get(datetime.now().strftime("%Y-%m-%d"), 0) or 0)
+    sc1, sc2 = st.columns(2)
+    sc1.metric("Chuỗi ngày học liên tiếp", f"{streak} ngày")
+    sc2.metric("Số thẻ đã ôn hôm nay", today_cnt)
+    if study_log:
+        last7 = [(datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6, -1, -1)]
+        with st.expander("Biểu đồ 7 ngày gần nhất"):
+            st.bar_chart({d[5:]: int(study_log.get(d, 0) or 0) for d in last7})
 
     mode = st.radio(
         "Chế độ học từ vựng",
