@@ -104,3 +104,8 @@ def test_categories_only_list_existing_decks_and_cover_all_of_them():
     listed = [d for decks in VOCAB_DECK_CATEGORIES.values() for d in decks]
     assert len(listed) == len(set(listed)), "Một bộ nằm trong 2 nhóm"
     assert set(listed) == set(ALL_VOCAB_DECKS), "Nhóm và kho bộ từ không khớp"
+
+
+def test_new_decks_add_about_a_thousand_words():
+    total = sum(len(items) for items in NEW_VOCAB_DECKS.values())
+    assert total >= 1000, f"Chỉ có {total} từ mới (mục tiêu ≥ 1000)"
