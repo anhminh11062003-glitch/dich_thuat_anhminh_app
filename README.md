@@ -2,6 +2,17 @@
 
 Ứng dụng Streamlit dịch thuật Nga ⇄ Việt ⇄ Anh, ngữ pháp 6 cách tiếng Nga và ôn từ vựng đồng bộ đa thiết bị.
 
+## Hai phần dịch
+
+| Tab | Dùng khi | Kết quả |
+|---|---|---|
+| **Dịch nhanh** | Chỉ cần bản dịch | Chỉ bản dịch (kèm sao chép, nghe). Có Gemini API Key riêng thì dùng Gemini với prompt tối giản; không có hoặc lỗi thì dùng bộ dịch miễn phí. Không trừ lượt dùng thử chung. |
+| **Dịch & Học** | Vừa dịch vừa học | Bản dịch + ngữ pháp quan trọng nhất với trình độ của bạn + từ vựng mới theo hồ sơ học. Từ đã có trong sổ ôn tập (kể cả đã thuộc) tự ẩn, không phân biệt dấu trọng âm. |
+
+**Hồ sơ học** (trình độ CEFR A0–C1, lĩnh vực, mục tiêu) nằm trong mục «Hồ sơ học của bạn» ở tab Dịch & Học và được lưu vào tài khoản dưới khóa `learner_profile` của payload (không cần migration). Khách chưa đăng nhập chỉ giữ hồ sơ trong phiên.
+
+Lịch sử dịch lưu kèm `mode` (`quick` / `study`; mục cũ không có khóa được coi là `study`). Mỗi tab chỉ hiện lịch sử của mình; giới hạn 50 mục cho Dịch & Học và 20 mục cho Dịch nhanh.
+
 ## Chạy cục bộ
 ```bash
 pip install -r requirements.txt

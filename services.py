@@ -65,6 +65,7 @@ from data import (
     MAX_AI_CACHE_SIZE,
     MAX_HISTORY_ITEMS,
     MAX_MEM_CACHE_SIZE,
+    MAX_QUICK_HISTORY_ITEMS,
     PREFERRED_GEMINI_MODELS,
     PREFERRED_GEMINI_MODELS_FAST,
     PREFERRED_GEMINI_MODELS_QUALITY,
@@ -690,10 +691,32 @@ def save_learning_change(change: AccountChange, *, operation_id: Optional[str] =
     return True
 
 
+def history_mode(entry: Any) -> str:
+    """Mục lịch sử thuộc tab nào: «quick» (Dịch nhanh) hoặc «study» (Dịch & Học; mục cũ không có khóa mode)."""
+    return "quick" if isinstance(entry, dict) and entry.get("mode") == "quick" else "study"
+
+
+def history_for_mode(history: List[Dict[str, Any]], mode: str) -> List[Dict[str, Any]]:
+    return [h for h in history if history_mode(h) == mode]
+
+
+def _trim_history(history: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Giữ giới hạn riêng cho từng mode để dịch nhanh không đẩy mất lịch sử học."""
+    limits = {"study": MAX_HISTORY_ITEMS, "quick": MAX_QUICK_HISTORY_ITEMS}
+    counts = {"study": 0, "quick": 0}
+    kept: List[Dict[str, Any]] = []
+    for item in history:
+        mode = history_mode(item)
+        if counts[mode] < limits[mode]:
+            counts[mode] += 1
+            kept.append(item)
+    return kept
+
+
 def save_translation_history(entry: Dict[str, Any]) -> bool:
     def append(payload):
         history = payload.get("translation_history") or []
-        payload["translation_history"] = [entry, *history][:MAX_HISTORY_ITEMS]
+        payload["translation_history"] = _trim_history([entry, *history])
 
     return save_learning_change(append)
 
@@ -717,14 +740,16 @@ def filter_translation_history(history: List[Dict[str, Any]], query: str) -> Lis
     return matched
 
 
-def delete_translation_history_entry(time_str: str, full_source: str) -> bool:
-    """Xóa một mục khỏi lịch sử dịch và đồng bộ tài khoản."""
+def delete_translation_history_entry(time_str: str, full_source: str, mode: Optional[str] = None) -> bool:
+    """Xóa một mục khỏi lịch sử dịch và đồng bộ tài khoản (có `mode` thì chỉ xóa mục của tab đó)."""
     removed = False
 
     def remove(payload):
         nonlocal removed
         history = list(payload.get("translation_history") or [])
         for idx, item in enumerate(history):
+            if mode is not None and history_mode(item) != mode:
+                continue
             if str(item.get("time", "")) == str(time_str) and str(item.get("full_source", "")) == str(full_source):
                 history.pop(idx)
                 removed = True
@@ -769,6 +794,14 @@ def apply_user_payload_to_session(username: str, payload: Dict[str, Any]) -> Non
     st.session_state["study_log"] = payload.get("study_log") if isinstance(payload.get("study_log"), dict) else {}
     st.session_state["saved_vocab_notebook"] = payload.get("vocab_notebook") if isinstance(payload.get("vocab_notebook"), list) else []
     st.session_state["translation_history"] = payload.get("translation_history") if isinstance(payload.get("translation_history"), list) else []
+    if isinstance(payload.get("learner_profile"), dict):
+        profile = normalize_learner_profile(payload["learner_profile"])
+        st.session_state["learner_profile"] = profile
+        st.session_state["learner_level"] = learner_level_from_profile(profile)
+        st.session_state["translation_domain"] = profile["domain"]
+        # Ô chọn ngữ cảnh ở hai tab giữ trạng thái theo khóa nên phải đặt lại để khớp hồ sơ vừa nạp
+        st.session_state["domain_select"] = profile["domain"]
+        st.session_state["quick_domain_select"] = profile["domain"]
     try:
         cookie_verified = verify_session_token(_get_browser_cookie("am_rtok"))
         if cookie_verified == (username, tv):
@@ -1191,6 +1224,27 @@ def _parse_json_response(raw_text: str) -> Optional[Dict]:
     return json.loads(cleaned)
 
 
+CEFR_ORDER: Tuple[str, ...] = ("A0", "A1", "A2", "B1", "B2", "C1", "C2")
+# Trường tùy chọn của từ vựng cá nhân hóa (tên trường, độ dài tối đa); mục cũ không có các trường này vẫn hợp lệ.
+_VOCAB_EXTRA_FIELDS: Tuple[Tuple[str, int], ...] = (
+    ("pos", 24),
+    ("cefr", 3),
+    ("reason", 140),
+    ("example", 220),
+    ("example_vi", 220),
+    ("pronunciation_hint", 80),
+)
+
+
+def _clean_importance(value: Any) -> int:
+    """Mức quan trọng 1–3 (0 = không rõ)."""
+    try:
+        number = int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
+    return number if number in (1, 2, 3) else 0
+
+
 def validate_and_clean_ai_result(
     parsed: Dict[str, Any], input_kind: str, effective_dir: str, source_text: str = ""
 ) -> Dict[str, Any]:
@@ -1290,15 +1344,23 @@ def validate_and_clean_ai_result(
             ][:5]
 
     if input_kind in ("sentence", "paragraph") and isinstance(parsed.get("sentence_grammar"), list):
-        out["sentence_grammar"] = [
-            {
+        grammar_items: List[Dict[str, Any]] = []
+        for g in parsed["sentence_grammar"]:
+            if not (isinstance(g, dict) and _valid_str(g.get("segment")) and _valid_str(g.get("explanation"))):
+                continue
+            item: Dict[str, Any] = {
                 "segment": _valid_str(g.get("segment")),
                 "grammar_tag": _valid_str(g.get("grammar_tag")),
                 "explanation": _valid_str(g.get("explanation")),
             }
-            for g in parsed["sentence_grammar"]
-            if isinstance(g, dict) and _valid_str(g.get("segment")) and _valid_str(g.get("explanation"))
-        ][:8]
+            tip = _valid_str(g.get("tip"))[:160]
+            if tip:
+                item["tip"] = tip
+            importance = _clean_importance(g.get("importance"))
+            if importance:
+                item["importance"] = importance
+            grammar_items.append(item)
+        out["sentence_grammar"] = grammar_items[:8]
 
     if isinstance(parsed.get("context_examples"), list):
         out["context_examples"] = [
@@ -1323,15 +1385,27 @@ def validate_and_clean_ai_result(
         ]
 
     if isinstance(parsed.get("vocabulary_table"), list):
-        out["vocabulary_table"] = [
-            {
+        vocab_items: List[Dict[str, Any]] = []
+        for v in parsed["vocabulary_table"]:
+            if not (isinstance(v, dict) and _valid_str(v.get("ru_accent")) and _valid_str(v.get("vi"))):
+                continue
+            item = {
                 "ru_accent": _valid_str(v.get("ru_accent")),
                 "vi": _valid_str(v.get("vi")),
                 "en": _valid_str(v.get("en")),
             }
-            for v in parsed["vocabulary_table"]
-            if isinstance(v, dict) and _valid_str(v.get("ru_accent")) and _valid_str(v.get("vi"))
-        ][:10]
+            for extra_key, max_len in _VOCAB_EXTRA_FIELDS:
+                extra_val = _valid_str(v.get(extra_key))[:max_len]
+                if extra_val:
+                    item[extra_key] = extra_val
+            cefr = str(item.pop("cefr", "")).strip().upper()
+            if cefr in CEFR_ORDER:
+                item["cefr"] = cefr
+            importance = _clean_importance(v.get("importance"))
+            if importance:
+                item["importance"] = importance
+            vocab_items.append(item)
+        out["vocabulary_table"] = vocab_items[:10]
 
     return out
 
@@ -1352,25 +1426,218 @@ _DOMAIN_PROMPT_RULES: Dict[str, str] = {
 }
 
 
+LEARNER_LEVELS: Tuple[str, ...] = ("A0", "A1", "A2", "B1", "B2", "C1")
+MAX_LEARNER_GOAL_CHARS = 80
+DEFAULT_LEARNER_PROFILE: Dict[str, str] = {"level": "A1", "domain": "general", "goal": ""}
+
+
+def normalize_learner_profile(raw: Any) -> Dict[str, str]:
+    """Chuẩn hóa hồ sơ học: trình độ CEFR, lĩnh vực mặc định và mục tiêu (≤ 80 ký tự). Dữ liệu sai/thiếu → mặc định."""
+    data = raw if isinstance(raw, dict) else {}
+    level = str(data.get("level") or "").strip().upper()
+    domain = str(data.get("domain") or "").strip()
+    goal = re.sub(r"\s+", " ", str(data.get("goal") or "")).strip()[:MAX_LEARNER_GOAL_CHARS]
+    return {
+        "level": level if level in LEARNER_LEVELS else DEFAULT_LEARNER_PROFILE["level"],
+        "domain": domain if domain in TRANSLATION_DOMAIN_OPTIONS else DEFAULT_LEARNER_PROFILE["domain"],
+        "goal": goal,
+    }
+
+
+def learner_level_from_profile(profile: Optional[Dict[str, Any]]) -> str:
+    """A0–A1 → «beginner», các mức còn lại → «advanced» (giữ tương thích tham số `learner_level` cũ)."""
+    return "beginner" if normalize_learner_profile(profile)["level"] in ("A0", "A1") else "advanced"
+
+
+def get_learner_profile() -> Dict[str, str]:
+    return normalize_learner_profile(st.session_state.get("learner_profile"))
+
+
+def save_learner_profile(profile: Dict[str, Any]) -> bool:
+    """Lưu hồ sơ học vào tài khoản (khách chưa đăng nhập: chỉ giữ trong phiên) và đồng bộ trạng thái phiên."""
+    clean = normalize_learner_profile(profile)
+    if not save_account_fields(learner_profile=clean):
+        return False
+    st.session_state["learner_profile"] = clean
+    st.session_state["learner_level"] = learner_level_from_profile(clean)
+    st.session_state["translation_domain"] = clean["domain"]
+    return True
+
+
+def _learner_profile_block(profile: Dict[str, str]) -> str:
+    """Khối prompt cá nhân hóa ngữ pháp & từ vựng cho Dịch & Học."""
+    lines = [
+        "HỒ SƠ NGƯỜI HỌC (các quy tắc dưới đây ƯU TIÊN hơn quy tắc số lượng ở trên cho `sentence_grammar` và `vocabulary_table`):",
+        f"- Trình độ tiếng Nga: {profile['level']} (CEFR).",
+        f"- Lĩnh vực quan tâm: {TRANSLATION_DOMAIN_OPTIONS[profile['domain']]}.",
+    ]
+    if profile["goal"]:
+        lines.append(f"- Mục tiêu học: {profile['goal']}.")
+    lines += [
+        "- `sentence_grammar` (câu/đoạn): chỉ chọn 3–5 điểm ngữ pháp QUAN TRỌNG NHẤT với đúng trình độ này (bỏ điểm quá dễ hoặc quá khó); "
+        "mỗi mục thêm `importance` (1 = nên biết, 2 = quan trọng, 3 = rất quan trọng) và `tip` (mẹo nhớ ≤ 15 từ).",
+        "- `vocabulary_table`: liệt kê 8–10 từ/cụm ĐÁNG HỌC NHẤT với người này (ưu tiên từ nội dung, thuật ngữ của lĩnh vực, "
+        "mức CEFR cao hơn trình độ hiện tại một bậc; bỏ giới từ/liên từ/đại từ cơ bản). Với đầu vào là TỪ ĐƠN: liệt kê 3–5 từ cùng họ hoặc hay đi kèm.",
+        "- Mỗi từ có: `ru_accent` (dạng nguyên mẫu, có trọng âm \\u0301), `vi`, `en`, `pos` (từ loại viết tắt), `cefr` (A1–C1), "
+        "`importance` (1–3), `reason` (≤ 12 từ tiếng Việt: vì sao quan trọng với người này), `example` (1 câu tiếng Nga ngắn chứa từ đó), "
+        "`example_vi`" + (", `pronunciation_hint` (cách đọc gần đúng bằng âm tiếng Việt)." if profile["level"] in ("A0", "A1") else "."),
+    ]
+    return "\n".join(lines)
+
+
+def _vocab_variants(word: Any) -> set:
+    """Các khóa so khớp của một từ (bỏ dấu trọng âm/ё; tách cặp thể «чита́ть — прочита́ть» hay «a / b»)."""
+    full = normalize_russian_answer(str(word or ""))
+    keys = {full} if full else set()
+    for part in re.split(r"\s*(?:—|–|/|,|;)\s*", full):
+        if part.strip():
+            keys.add(part.strip())
+    return keys
+
+
+def known_vocab_keys(notebook: Optional[List[Dict[str, Any]]]) -> set:
+    keys: set = set()
+    for item in notebook or []:
+        if isinstance(item, dict):
+            keys |= _vocab_variants(item.get("ru_accent"))
+    return keys
+
+
+def _cefr_distance(cefr: Any, level: str) -> int:
+    """Khoảng cách tới mức «một bậc trên trình độ hiện tại» (từ mới nên hơi khó hơn mức đang có)."""
+    cefr_key = str(cefr or "").strip().upper()
+    if cefr_key not in CEFR_ORDER:
+        return len(CEFR_ORDER)
+    target = min(CEFR_ORDER.index(level) + 1, len(CEFR_ORDER) - 1) if level in CEFR_ORDER else 2
+    return abs(CEFR_ORDER.index(cefr_key) - target)
+
+
+def personalize_vocabulary(
+    vocab: Optional[List[Dict[str, Any]]],
+    notebook: Optional[List[Dict[str, Any]]],
+    profile: Optional[Dict[str, Any]] = None,
+    limit: int = 8,
+) -> Tuple[List[Dict[str, Any]], int]:
+    """Chỉ giữ từ MỚI với người dùng: loại từ đã có trong sổ (kể cả đã thuộc), xếp theo mức quan trọng rồi mức CEFR phù hợp.
+
+    Trả về (danh sách từ mới, số từ đã ẩn vì đã có trong sổ). Không sửa đè đầu vào.
+    """
+    known = known_vocab_keys(notebook)
+    level = normalize_learner_profile(profile)["level"]
+    fresh: List[Dict[str, Any]] = []
+    seen: set = set()
+    hidden = 0
+    for item in vocab or []:
+        if not isinstance(item, dict):
+            continue
+        variants = _vocab_variants(item.get("ru_accent"))
+        if not variants or variants <= seen:
+            continue
+        seen |= variants
+        if variants & known:
+            hidden += 1
+            continue
+        fresh.append(deepcopy(item))
+    fresh.sort(key=lambda it: (-int(it.get("importance") or 0), _cefr_distance(it.get("cefr"), level)))
+    return fresh[: max(0, limit)], hidden
+
+
+def _compose_three_language_text(vi_text: str, ru_text: str, en_text: str) -> str:
+    return f"Tiếng Việt:\n{vi_text}\n\nTiếng Nga:\n{ru_text}\n\nTiếng Anh:\n{en_text}"
+
+
+QUICK_TIMEOUT_SHORT_SEC = 15
+QUICK_TIMEOUT_LONG_SEC = 25
+
+
+def call_gemini_quick_translate(
+    api_key: str,
+    source_text: str,
+    effective_dir: str,
+    domain_context: str = "general",
+) -> Tuple[Optional[Dict], Optional[str], float, str]:
+    """Dịch nhanh: prompt tối giản, chỉ trả bản dịch (không ngữ pháp/từ vựng). Cùng kiểu trả về với call_gemini_smart_translate."""
+    t0 = time.perf_counter()
+    input_kind = classify_input_type(source_text)
+    domain_key = domain_context if domain_context in _DOMAIN_PROMPT_RULES else "general"
+
+    cache = _get_lru_cache("gemini_quick_cache")
+    cache_key = hashlib.sha256(
+        f"quick::{effective_dir}::{domain_key}::{source_text.strip()}".encode("utf-8")
+    ).hexdigest()
+    if cache_key in cache:
+        cache.move_to_end(cache_key)
+        return deepcopy(cache[cache_key]), None, 0.01, "Cache"
+
+    three_way = effective_dir == DIRECTION_OPTIONS[3]
+    if three_way:
+        dir_rule = "Dịch đối chiếu NGA · VIỆT · ANH: điền đủ ba bản (bản trùng với ngôn ngữ gốc giữ nguyên nội dung gốc)."
+        json_shape = '{"ru_version": "", "vi_version": "", "en_version": ""}'
+    elif effective_dir == DIRECTION_OPTIONS[2]:
+        dir_rule = "Dịch từ TIẾNG VIỆT sang TIẾNG NGA. `main_translation` CHỈ chứa tiếng Nga (chữ Cyrillic)."
+        json_shape = '{"main_translation": ""}'
+    else:
+        dir_rule = "Dịch từ TIẾNG NGA sang TIẾNG VIỆT. `main_translation` CHỈ chứa tiếng Việt tự nhiên, chuẩn xác."
+        json_shape = '{"main_translation": ""}'
+
+    prompt = (
+        "Bạn là dịch giả Nga – Việt – Anh chuyên nghiệp. CHỈ DỊCH: không giải thích, không phân tích ngữ pháp, không ghi chú.\n"
+        f"{dir_rule}\n"
+        f"{_DOMAIN_PROMPT_RULES[domain_key]}\n"
+        "Giữ nguyên bố cục xuống dòng, số liệu, tên riêng và ký hiệu.\n"
+        f"CHỈ TRẢ VỀ đúng 1 JSON hợp lệ: {json_shape}\n\n"
+        f"Văn bản cần dịch:\n{source_text.strip()}"
+    )
+    timeout = QUICK_TIMEOUT_SHORT_SEC if len(source_text) <= 1500 else QUICK_TIMEOUT_LONG_SEC
+    raw_text, err, model_used = call_gemini_fast_rest(
+        api_key=api_key, prompt_text=prompt, temperature=0.1, timeout_sec=timeout
+    )
+    elapsed = time.perf_counter() - t0
+    if not raw_text:
+        return None, err, elapsed, ""
+
+    try:
+        parsed = _parse_json_response(raw_text) or {}
+        if three_way and isinstance(parsed, dict):
+            versions = [str(parsed.get(k) or "").strip() for k in ("vi_version", "ru_version", "en_version")]
+            if all(versions):
+                parsed["main_translation"] = _compose_three_language_text(*versions)
+        cleaned = validate_and_clean_ai_result(parsed, input_kind, effective_dir=effective_dir, source_text=source_text)
+        if three_way and not all(cleaned.get(f) for f in ("ru_version", "vi_version", "en_version")):
+            return None, "Gemini chưa trả đủ bản dịch để đối chiếu ba ngôn ngữ.", elapsed, model_used
+        if not cleaned.get("main_translation"):
+            return None, "Gemini trả về JSON không có bản dịch.", elapsed, model_used
+        cleaned["mode"] = "quick"
+        cache[cache_key] = cleaned
+        while len(cache) > MAX_AI_CACHE_SIZE:
+            cache.popitem(last=False)
+        return deepcopy(cleaned), None, elapsed, model_used
+    except Exception as exc:
+        return None, f"Lỗi đọc JSON từ Gemini: {exc}", elapsed, model_used
+
+
 def call_gemini_smart_translate(
     api_key: str,
     source_text: str,
     effective_dir: str,
     learner_level: str = "beginner",
     domain_context: str = "general",
+    learner_profile: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Optional[Dict], Optional[str], float, str]:
     t0 = time.perf_counter()
     input_kind = classify_input_type(source_text)
-    level_key = "beginner" if learner_level != "advanced" else "advanced"
+    profile = normalize_learner_profile(learner_profile) if learner_profile is not None else None
+    level_key = learner_level_from_profile(profile) if profile else ("beginner" if learner_level != "advanced" else "advanced")
     domain_key = domain_context if domain_context in _DOMAIN_PROMPT_RULES else "general"
 
     ai_cache = _get_lru_cache("gemini_result_cache")
+    profile_part = f"::{profile['level']}::{profile['domain']}::{profile['goal']}" if profile else ""
     cache_key = hashlib.sha256(
-        f"{effective_dir}::{input_kind}::{level_key}::{domain_key}::{source_text.strip()}".encode("utf-8")
+        f"{effective_dir}::{input_kind}::{level_key}::{domain_key}{profile_part}::{source_text.strip()}".encode("utf-8")
     ).hexdigest()
     if cache_key in ai_cache:
         ai_cache.move_to_end(cache_key)
-        return ai_cache[cache_key], None, 0.01, "Cache"
+        return deepcopy(ai_cache[cache_key]), None, 0.01, "Cache"
 
     if effective_dir == DIRECTION_OPTIONS[2]:
         dir_rule = (
@@ -1435,12 +1702,25 @@ def call_gemini_smart_translate(
 
     domain_instruction = _DOMAIN_PROMPT_RULES[domain_key]
 
+    if profile:
+        profile_instruction = _learner_profile_block(profile)
+        grammar_json = '[{"segment": "", "grammar_tag": "", "explanation": "", "importance": 2, "tip": ""}]'
+        vocab_json = (
+            '[{"ru_accent": "", "vi": "", "en": "", "pos": "", "cefr": "", "importance": 2, "reason": "", '
+            '"example": "", "example_vi": "", "pronunciation_hint": ""}]'
+        )
+    else:
+        profile_instruction = ""
+        grammar_json = '[{"segment": "", "grammar_tag": "", "explanation": ""}]'
+        vocab_json = '[{"ru_accent": "", "vi": "", "en": ""}]'
+
     system_prompt = f"""
 Bạn là giáo sư ngôn ngữ học Nga – Việt chuyên sâu dịch thuật và thuật ngữ đại học.
 {dir_rule}
 {domain_instruction}
 {level_instruction}
 {task_instruction}
+{profile_instruction}
 CHỈ TRẢ VỀ đúng 1 JSON hợp lệ:
 {{
   "main_translation": "",
@@ -1458,10 +1738,10 @@ CHỈ TRẢ VỀ đúng 1 JSON hợp lệ:
   }},
   "synonyms": [{{"ru": "Từ đồng nghĩa tiếng Nga có trọng âm \\u0301", "vi": "Nghĩa tiếng Việt"}}],
   "antonyms": [{{"ru": "Từ trái nghĩa tiếng Nga có trọng âm \\u0301", "vi": "Nghĩa tiếng Việt"}}],
-  "sentence_grammar": [{{"segment": "", "grammar_tag": "", "explanation": ""}}],
+  "sentence_grammar": {grammar_json},
   "context_examples": [{{"context": "Ngữ cảnh ngắn", "ru": "Câu tiếng Nga có dấu trọng âm \\u0301", "vi": "Nghĩa tiếng Việt"}}],
   "slang_explanations": [{{"term": "", "full_form": "", "meaning_vi": ""}}],
-  "vocabulary_table": [{{"ru_accent": "", "vi": "", "en": ""}}],
+  "vocabulary_table": {vocab_json},
   "context_note": "1-2 câu lưu ý ngữ pháp/ngữ cảnh ngắn gọn."
 }}
 """
@@ -1489,7 +1769,7 @@ CHỈ TRẢ VỀ đúng 1 JSON hợp lệ:
         ai_cache[cache_key] = cleaned
         while len(ai_cache) > MAX_AI_CACHE_SIZE:
             ai_cache.popitem(last=False)
-        return cleaned, None, elapsed, model_used
+        return deepcopy(cleaned), None, elapsed, model_used
     except Exception as exc:
         return None, f"Lỗi đọc JSON từ Gemini: {exc}", elapsed, model_used
 
@@ -1530,7 +1810,8 @@ def extract_text_from_uploaded_doc(uploaded_file) -> Tuple[Optional[str], Option
     return None, "Định dạng tệp chưa được hỗ trợ."
 
 
-def fallback_fast_translate(source_text: str, effective_dir: str) -> Dict[str, Any]:
+def fallback_fast_translate(source_text: str, effective_dir: str, fast: bool = False) -> Dict[str, Any]:
+    """Dịch bằng bộ dịch miễn phí. `fast=True` (tab Dịch nhanh) bỏ lượt dịch tiếng Anh phụ ở hai chiều Nga ⇄ Việt."""
     input_kind = classify_input_type(source_text)
     text_for_trans = source_text.strip()
     detected_slang = detect_slang_in_text(text_for_trans)
@@ -1549,11 +1830,17 @@ def fallback_fast_translate(source_text: str, effective_dir: str) -> Dict[str, A
         expanded_ru = re.sub(rf"\b{re.escape(s_form)}\b", full_rep, expanded_ru, flags=re.IGNORECASE)
 
     if effective_dir == DIRECTION_OPTIONS[1]:
-        translations = _free_translations({"vi": (expanded_ru, "ru"), "en": (expanded_ru, "ru")})
+        requests = {"vi": (expanded_ru, "ru")}
+        if not fast:
+            requests["en"] = (expanded_ru, "ru")
+        translations = _free_translations(requests)
         translations["ru"] = FreeTranslation(source_text)
         required = ("vi",)
     elif effective_dir == DIRECTION_OPTIONS[2]:
-        translations = _free_translations({"ru": (text_for_trans, "vi"), "en": (text_for_trans, "vi")})
+        requests = {"ru": (text_for_trans, "vi")}
+        if not fast:
+            requests["en"] = (text_for_trans, "vi")
+        translations = _free_translations(requests)
         translations["vi"] = FreeTranslation(source_text)
         required = ("ru",)
     else:
@@ -1567,13 +1854,13 @@ def fallback_fast_translate(source_text: str, effective_dir: str) -> Dict[str, A
             translations["ru"] = FreeTranslation(source_text)
         required = ("vi", "ru", "en")
 
-    vi_ver, ru_ver, en_ver = (translations[lang].text for lang in ("vi", "ru", "en"))
+    vi_ver, ru_ver, en_ver = (translations.get(lang, FreeTranslation("")).text for lang in ("vi", "ru", "en"))
     complete = all(translations[lang].text for lang in required)
     main_trans = ""
     if complete:
         main_trans = translations[required[0]].text
         if len(required) == 3:
-            main_trans = f"Tiếng Việt:\n{vi_ver}\n\nTiếng Nga:\n{ru_ver}\n\nTiếng Anh:\n{en_ver}"
+            main_trans = _compose_three_language_text(vi_ver, ru_ver, en_ver)
 
     vocab_list = [
         {"ru_accent": f"{s['accent']} ({s['full']})", "en": s["en"], "vi": s["vi"]}

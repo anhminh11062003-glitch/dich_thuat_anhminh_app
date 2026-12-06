@@ -12,6 +12,7 @@ FIXED_AUTHOR_AVATAR_BASE64_OR_URL = ""
 MAX_MEM_CACHE_SIZE = 300
 MAX_AI_CACHE_SIZE = 150
 MAX_HISTORY_ITEMS = 50
+MAX_QUICK_HISTORY_ITEMS = 20
 
 SESSION_TOKEN_TTL_DAYS = 30
 ENC_API_KEY_PREFIX = "enc::"
@@ -55,6 +56,13 @@ DIRECTION_OPTIONS: List[str] = [
     "Tiếng Việt → Tiếng Nga",
     "Đối chiếu 3 ngôn ngữ (Nga · Việt · Anh)",
 ]
+
+DIRECTION_SHORT_LABELS: Dict[str, str] = {
+    DIRECTION_OPTIONS[0]: "Tự động",
+    DIRECTION_OPTIONS[1]: "Nga → Việt",
+    DIRECTION_OPTIONS[2]: "Việt → Nga",
+    DIRECTION_OPTIONS[3]: "Đối chiếu 3 ngôn ngữ",
+}
 
 RUSSIAN_SLANG_DICT: List[Dict[str, str]] = [
     {"word": "препод", "accent": "пре́под", "full": "преподаватель", "en": "lecturer", "vi": "Giảng viên, thầy/cô đại học", "example": "Препод сегодня добрый, всех отпустил пораньше."},

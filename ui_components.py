@@ -1070,9 +1070,9 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
 
         .clean-result-text {{ font-family: 'Fraunces', 'Noto Serif', Georgia, serif; }}
         .am-hero-word, .am-hero-sentence {{ font-size: 1.6rem !important; font-weight: 700 !important; line-height: 1.35 !important; }}
-        .st-key-top_theme_toggle, .st-key-swap_dir {{ width: 52px !important; margin-left: auto; }}
+        .st-key-top_theme_toggle, .st-key-swap_dir, .st-key-quick_swap_dir {{ width: 52px !important; margin-left: auto; }}
         .st-key-top_theme_toggle button {{ font-size: 1.25rem !important; min-height: 40px; }}
-        .st-key-swap_dir button {{ font-size: 1.1rem !important; }}
+        .st-key-swap_dir button, .st-key-quick_swap_dir button {{ font-size: 1.1rem !important; }}
 
         div[data-testid="stTooltipContent"], div[data-testid="stTooltipContent"] * {{
             background-color: {bg_surface} !important; color: {text_main} !important;
@@ -1350,10 +1350,12 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
     usage_note = morph.get("usage_note", "")
     synonyms = res.get("synonyms") or []
     antonyms = res.get("antonyms") or []
-    sent_grammar = res.get("sentence_grammar") or []
+    # Ngữ pháp quan trọng nhất lên đầu (sắp ổn định: kết quả cũ không có `importance` giữ nguyên thứ tự)
+    sent_grammar = sorted(res.get("sentence_grammar") or [], key=lambda g: -int(g.get("importance") or 0))
     examples = res.get("context_examples") or []
     slang_list = res.get("slang_explanations") or []
     vocab_table = res.get("vocabulary_table") or []
+    hidden_known = int(res.get("vocab_hidden_known") or 0)
 
     if res.get("context_note"):
         render_html(f'<div class="note-callout">{esc(res["context_note"])}</div>')
@@ -1406,14 +1408,23 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
                 render_html(f'<div class="note-callout"><b>Cách dùng ({esc(meta_line)}):</b> {esc(usage_note)}</div>')
 
         if sent_grammar:
-            g_rows = "".join(
-                f"<tr><td><b>{esc(g.get('segment',''))}</b></td><td>{esc(g.get('grammar_tag',''))}</td><td>{esc(g.get('explanation',''))}</td></tr>"
-                for g in sent_grammar
-            )
+            def _grammar_row(g: Dict[str, Any]) -> str:
+                stars = "★" * int(g.get("importance") or 0)
+                stars_html = f' <span style="color:#35BE8E;white-space:nowrap;" title="Mức quan trọng">{stars}</span>' if stars else ""
+                tip_html = f"<br/><i>Mẹo nhớ: {esc(g['tip'])}</i>" if g.get("tip") else ""
+                return (
+                    f"<tr><td><b>{esc(g.get('segment',''))}</b></td>"
+                    f"<td>{esc(g.get('grammar_tag',''))}{stars_html}</td>"
+                    f"<td>{esc(g.get('explanation',''))}{tip_html}</td></tr>"
+                )
+
+            g_rows = "".join(_grammar_row(g) for g in sent_grammar)
+            has_importance = any(g.get("importance") for g in sent_grammar)
+            g_label = "Ngữ pháp quan trọng (★ = mức ưu tiên với trình độ của bạn)" if has_importance else "Giải thích ngữ pháp"
             render_html(
                 f"""
                 <div class="clean-card">
-                    <div class="clean-label"><span>Giải thích ngữ pháp</span></div>
+                    <div class="clean-label"><span>{g_label}</span></div>
                     <table class="clean-table">
                         <thead><tr><th>Cụm từ / Từ</th><th>Ngữ pháp (Cách / Thể)</th><th>Giải thích</th></tr></thead>
                         <tbody>{g_rows}</tbody>
@@ -1482,6 +1493,15 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
                 with vc2:
                     en_part = f" · *{en_w}*" if en_w else ""
                     st.markdown(f"**{ru_w}** — {vi_w}{en_part}")
+                    meta_bits = [str(r.get(k) or "").strip() for k in ("pos", "cefr")]
+                    meta_bits.append("★" * int(r.get("importance") or 0))
+                    meta_line = " · ".join(b for b in meta_bits if b)
+                    reason = str(r.get("reason") or "").strip()
+                    if meta_line or reason:
+                        st.caption(f"{meta_line} — {reason}" if meta_line and reason else (meta_line or reason))
+                    if r.get("example"):
+                        ex_vi = f" — {r['example_vi']}" if r.get("example_vi") else ""
+                        st.caption(f"Ví dụ: {r['example']}{ex_vi}")
                 with vc3:
                     if st.button("Nghe", key=f"tts_vocab_{idx}_{ru_w}", use_container_width=True):
                         ab = generate_tts_audio(ru_w.replace("\u0301", ""), "ru", slow=is_slow_tts)
@@ -1508,6 +1528,12 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
                     added = add_vocab_items_to_notebook(vocab_table)
                     if added is not None:
                         st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ này đã có trong sổ.")
+
+        if hidden_known:
+            st.caption(
+                f"Đã ẩn {hidden_known} từ bạn đã có trong sổ ôn tập."
+                + ("" if vocab_table else " Mọi từ quan trọng ở đây bạn đều đã học.")
+            )
 
         if synonyms or antonyms:
             sa_c1, sa_c2 = st.columns(2)
@@ -1551,7 +1577,7 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
         sections.append(("Ngữ pháp", _sec_grammar))
     if examples:
         sections.append(("Ví dụ", _sec_examples))
-    if vocab_table or synonyms or antonyms:
+    if vocab_table or synonyms or antonyms or hidden_known:
         sections.append(("Từ vựng & liên quan", _sec_vocab))
     sections.append(("Nga · Việt · Anh", _sec_compare))
     for sec_tab, (_, sec_fn) in zip(st.tabs([t for t, _ in sections]), sections):
