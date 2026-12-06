@@ -107,3 +107,19 @@ def test_throttle_locks_after_five_failures():
     assert throttle_remaining(key) > 0
     throttle_reset(key)
     assert throttle_remaining(key) == 0
+
+
+def test_parse_bulk_vocab_text_formats_and_tag():
+    from services import parse_bulk_vocab_text
+
+    text = (
+        "| Tiếng Nga | Tiếng Việt |\n|---|---|\n"
+        "1. остойчивость — tính ổn định — stability\n"
+        "- метацентр | tâm nghiêng\n"
+        "по-русски = bằng tiếng Nga\n"
+        "chỉ có tiếng việt\n\n"
+    )
+    items = parse_bulk_vocab_text(text, "Lab 1")
+    assert [i["ru_accent"] for i in items] == ["остойчивость", "метацентр", "по-русски"]
+    assert items[0]["en"] == "stability" and items[1]["vi"] == "tâm nghiêng"
+    assert all(i["tag"] == "Lab 1" for i in items)
