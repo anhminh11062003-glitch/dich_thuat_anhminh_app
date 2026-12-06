@@ -298,11 +298,7 @@ def _set_supabase_error(msg: str) -> None:
 
 def _format_supabase_error(op: str, exc: Exception) -> str:
     if isinstance(exc, urllib.error.HTTPError):
-        body = ""
-        try:
-            body = exc.read().decode("utf-8", errors="ignore").strip()
-        except Exception:
-            pass
+        body = _http_error_body(exc)
         detail = f" — {body[:200]}" if body else ""
         return f"Supabase ({op}) HTTP {exc.code}: {exc.reason}{detail}"
     return f"Supabase ({op}) lỗi kết nối: {exc}"
@@ -450,6 +446,45 @@ def _prepare_account_change(payload: Dict[str, Any], change: AccountChange) -> b
     return True
 
 
+def _http_error_body(exc: urllib.error.HTTPError) -> str:
+    if not hasattr(exc, "_cached_body"):
+        try:
+            exc._cached_body = exc.read().decode("utf-8", errors="ignore").strip()
+        except Exception:
+            exc._cached_body = ""
+    return exc._cached_body
+
+
+def _is_schema_missing(exc: Exception) -> bool:
+    """Migration chưa chạy trên Supabase: thiếu cột sync_revision hoặc hàm am_commit_account."""
+    if not isinstance(exc, urllib.error.HTTPError) or exc.code not in (400, 404):
+        return False
+    body = _http_error_body(exc)
+    return any(k in body for k in ("sync_revision", "am_commit_account", "PGRST202", "PGRST204", "42703", "42883"))
+
+
+def _mutate_cloud_account_legacy(
+    uname: str, change: AccountChange, create: bool
+) -> Optional[Dict[str, Any]]:
+    """Lưu không cần RPC (dùng khi migration chưa áp dụng): đọc -> sửa -> upsert theo username."""
+    row = _read_cloud_account(uname, "payload")
+    if (row is None and not create) or (row is not None and create):
+        return None
+    payload = deepcopy(row["payload"]) if row else {}
+    if not _prepare_account_change(payload, change):
+        return None
+    body = json.dumps(
+        {"username": uname, "payload": payload, "updated_at": payload["updated_at"]}, ensure_ascii=False
+    ).encode("utf-8")
+    headers = {**_supabase_headers(), "Prefer": "resolution=merge-duplicates,return=minimal"}
+    request = urllib.request.Request(
+        f"{SUPABASE_URL}/rest/v1/am_users?on_conflict=username", data=body, headers=headers, method="POST"
+    )
+    with urllib.request.urlopen(request, timeout=8):
+        pass
+    return payload
+
+
 def _mutate_cloud_account(
     uname: str, change: AccountChange, operation_id: str, create: bool
 ) -> Optional[Dict[str, Any]]:
@@ -474,6 +509,8 @@ def _mutate_cloud_account(
                 "p_payload": payload,
             })
         except (OSError, ValueError) as exc:
+            if _is_schema_missing(exc):
+                return _mutate_cloud_account_legacy(uname, change, create)
             if isinstance(exc, urllib.error.HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
                 raise
             if attempt == 3:
@@ -611,6 +648,11 @@ def export_users_to_csv(users: List[Dict[str, str]]) -> bytes:
     for u in users:
         w.writerow([u["username"], u["full_name"], u["student_year"], u["university"], u["login_count"], u["last_login"], u["vocab_count"], u["history_count"], u["has_api_key"]])
     return ("\ufeff" + out.getvalue()).encode("utf-8")
+
+
+def _last_error_hint() -> str:
+    err = st.session_state.get("last_supabase_error", "")
+    return f"\n\nChi tiết: {err}" if err else ""
 
 
 def save_account_fields(**fields: Any) -> bool:

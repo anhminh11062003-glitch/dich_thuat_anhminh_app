@@ -25,6 +25,7 @@ from data import (
     STUDENT_YEAR_OPTIONS,
 )
 from services import (
+    _last_error_hint,
     DAILY_DEMO_LIMIT,
     DEFAULT_AUTHOR_PASSWORD,
     SHARED_DEMO_GEMINI_KEY,
@@ -793,7 +794,7 @@ def main() -> None:
                         "meta_badge": meta_badge,
                     }
                     if not save_translation_history(entry):
-                        st.warning("Chưa lưu được bản dịch vào lịch sử.")
+                        st.warning("Chưa lưu được bản dịch vào lịch sử." + _last_error_hint())
 
         if st.session_state.get("last_translation_result"):
             last_result = st.session_state["last_translation_result"]
