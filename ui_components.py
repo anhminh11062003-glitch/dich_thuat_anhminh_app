@@ -413,6 +413,8 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         accent = "#35BE8E"
         accent_ink = "#5ED3A7"
         accent_soft = "rgba(53,190,142,0.30)"
+        danger = "#FF7A7A"
+        danger_soft = "rgba(255,122,122,0.16)"
         hl_band = "rgba(53,190,142,0.50)"
         dots = "rgba(239,231,212,0.07)"
         shadow = "rgba(0,0,0,0.45)"
@@ -437,6 +439,8 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         accent = "#35BE8E"
         accent_ink = "#0E7556"
         accent_soft = "rgba(53,190,142,0.28)"
+        danger = "#D64545"
+        danger_soft = "rgba(214,69,69,0.12)"
         hl_band = "rgba(53,190,142,0.50)"
         dots = "rgba(11,26,46,0.07)"
         shadow = "rgba(11,26,46,0.22)"
@@ -1077,6 +1081,54 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             .stat-grid {{ grid-template-columns: repeat(2, 1fr) !important; }}
             div[data-testid="stTabs"] div[data-testid="stTab"] {{ padding: 10px 16px !important; flex: 0 0 auto; }}
             div[data-testid="stRadio"] label {{ padding: 6px 0 !important; }}
+        }}
+
+        /* ===== Trắc nghiệm: hiệu ứng khi trả lời đúng / sai ===== */
+        @keyframes qz-pop {{
+            0% {{ opacity: 0; transform: scale(.7); }}
+            60% {{ opacity: 1; transform: scale(1.06); }}
+            100% {{ opacity: 1; transform: none; }}
+        }}
+        @keyframes qz-shake {{
+            0%, 100% {{ transform: translateX(0); }}
+            15% {{ transform: translateX(-9px); }}
+            30% {{ transform: translateX(8px); }}
+            45% {{ transform: translateX(-6px); }}
+            60% {{ transform: translateX(5px); }}
+            75% {{ transform: translateX(-3px); }}
+        }}
+        @keyframes qz-ring {{
+            0% {{ transform: scale(.7); opacity: .8; }}
+            100% {{ transform: scale(2.3); opacity: 0; }}
+        }}
+        @keyframes qz-burst {{
+            0% {{ opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }}
+            100% {{ opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.5); }}
+        }}
+        @keyframes qz-glow {{
+            0%, 100% {{ box-shadow: 0 0 0 0 transparent; }}
+            50% {{ box-shadow: 0 0 0 7px {accent_soft}; }}
+        }}
+        .qz-fb {{
+            position: relative; display: flex; align-items: center; gap: 14px;
+            padding: 14px 16px; margin: 12px 0 8px 0; border-radius: 16px; border: 1.5px solid;
+        }}
+        .qz-ok {{ background: {accent_soft}; border-color: {accent}; animation: qz-pop .5s var(--am-spring) both; }}
+        .qz-bad {{ background: {danger_soft}; border-color: {danger}; animation: qz-shake .55s ease-in-out both; }}
+        .qz-badge {{
+            position: relative; flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.35rem; font-weight: 800; line-height: 1;
+        }}
+        .qz-ok .qz-badge {{ background: {accent}; color: #061323; animation: qz-pop .6s var(--am-spring) .08s both; }}
+        .qz-bad .qz-badge {{ background: {danger}; color: #fff; }}
+        .qz-ring {{ position: absolute; inset: 0; border-radius: 50%; border: 2px solid {accent}; animation: qz-ring .8s ease-out .12s both; }}
+        .qz-title {{ font-weight: 700; font-size: 1.05rem; color: {text_main}; }}
+        .qz-sum {{ font-size: .92rem; color: {text_sub}; margin-top: 2px; }}
+        .qz-confetti {{ position: absolute; left: 37px; top: 50%; width: 0; height: 0; pointer-events: none; }}
+        .qz-confetti i {{
+            position: absolute; width: 8px; height: 12px; border-radius: 2px; background: var(--c); opacity: 0;
+            animation: qz-burst .95s cubic-bezier(.15,.7,.3,1) var(--dl) both;
         }}
 
         @media (prefers-reduced-motion: reduce) {{

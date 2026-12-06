@@ -4,6 +4,7 @@ Anh Minh Translate — Giao diện tab «Từ vựng & Ôn tập» (dành cho ng
 
 import csv
 import io
+import math
 import random
 from functools import lru_cache
 from datetime import datetime, timedelta
@@ -409,6 +410,62 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
         )
 
 
+_CONFETTI_COLORS = ("#35BE8E", "#F5B544", "#6C9EF8", "#F2709C", "#9B7BEA")
+
+
+def _confetti_html(seed: int, pieces: int = 18) -> str:
+    """Pháo giấy bắn ra từ huy hiệu «đúng» (chỉ dùng CSS; mỗi câu một kiểu khác nhau)."""
+    rnd = random.Random(seed)
+    parts = []
+    for _ in range(pieces):
+        ang = rnd.uniform(-math.pi, 0)  # bắn thành hình quạt hướng lên
+        dist = rnd.uniform(80, 170)
+        dx, dy = int(math.cos(ang) * dist), int(math.sin(ang) * dist)
+        parts.append(
+            f'<i style="--dx:{dx}px;--dy:{dy}px;--rot:{rnd.randint(-320, 320)}deg;'
+            f'--c:{rnd.choice(_CONFETTI_COLORS)};--dl:{rnd.uniform(0, 0.12):.2f}s"></i>'
+        )
+    return f'<div class="qz-confetti">{"".join(parts)}</div>'
+
+
+def _quiz_feedback_html(options: List[str], correct: str, chosen: str, summary: str, seed: int) -> str:
+    """Hiệu ứng sau khi trả lời: đúng → huy hiệu bật lên + pháo giấy + nút đáp án sáng xanh; sai → khung rung + nút chọn sai đỏ."""
+    is_ok = chosen == correct
+    try:
+        ok_i = options.index(correct)
+    except ValueError:
+        ok_i = -1
+    def sel(i: int) -> str:  # đủ «nặng» để thắng quy tắc màu nút chung của app (div.stButton > button[kind=...])
+        return f'div.st-key-quiz_opt_{i} div.stButton > button[kind="secondary"]'
+
+    rules = []
+    if ok_i >= 0:
+        rules.append(
+            f'{sel(ok_i)}{{background-color:#35BE8E !important;border-color:#35BE8E !important;'
+            'opacity:1 !important;animation:qz-glow 1s ease-in-out 2;}'
+            f'{sel(ok_i)} *{{color:#061323 !important;font-weight:700 !important;}}'
+        )
+    if not is_ok and chosen in options:
+        bad_i = options.index(chosen)
+        rules.append(
+            f'{sel(bad_i)}{{background-color:rgba(229,72,77,.22) !important;border-color:#E5484D !important;'
+            'opacity:1 !important;animation:qz-shake .55s ease-in-out both;}'
+        )
+    style = f"<style>{''.join(rules)}</style>" if rules else ""
+    if is_ok:
+        body = (
+            '<div class="qz-fb qz-ok" role="status"><div class="qz-badge"><span class="qz-ring"></span>&#10003;</div>'
+            f'<div><div class="qz-title">Chính xác!</div><div class="qz-sum">{esc(summary)}</div></div>'
+            f'{_confetti_html(seed)}</div>'
+        )
+    else:
+        body = (
+            '<div class="qz-fb qz-bad" role="status"><div class="qz-badge">&#10005;</div>'
+            f'<div><div class="qz-title">Chưa đúng, cố lên!</div><div class="qz-sum">Đáp án đúng: {esc(summary)}</div></div></div>'
+        )
+    return style + body
+
+
 def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
     cats = [MY_CAT] + list(VOCAB_DECK_CATEGORIES) + [SLANG_CAT]
     default_cat = MY_CAT if len(saved_list) >= 4 else next(iter(VOCAB_DECK_CATEGORIES))
@@ -506,10 +563,8 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
             answer_summary = f"{q.get('reveal_ru', '')}{pron_reveal} = {q['correct']}"
         else:
             answer_summary = f"{q['prompt']} = {q['correct']}"
-        if q["answered"] == q["correct"]:
-            st.success(f"Chính xác: {answer_summary}")
-        else:
-            st.error(f"Chưa đúng. Đáp án đúng là: {answer_summary}")
+        render_html(_quiz_feedback_html(q["options"], q["correct"], q["answered"], answer_summary,
+                                        seed=int(st.session_state.get("quiz_total", 0)) * 7919 + 13))
         if st.button("Câu tiếp theo", type="primary", key="btn_quiz_next"):
             st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
             st.rerun()
