@@ -61,6 +61,7 @@ from services import (
     verify_author_password,
     verify_session_token,
 )
+from vocab_ui import render_vocab_and_practice_tab
 from ui_components import (
     bootstrap_remembered_tokens_js,
     clear_remembered_admin,
@@ -71,7 +72,6 @@ from ui_components import (
     render_html,
     render_russian_knowledge_hub,
     render_translation_result,
-    render_vocab_and_practice_tab,
     save_remembered_admin,
     save_remembered_login,
 )
@@ -551,7 +551,12 @@ def main() -> None:
             sync_current_account_to_db()
             st.rerun()
 
-    tab1, tab2, tab3 = st.tabs([":material/translate: Dịch & Ngữ pháp", ":material/school: Từ vựng & Ôn tập", ":material/menu_book: Kiến thức tiếng Nga"])
+    tab_labels = [":material/translate: Dịch & Ngữ pháp", ":material/school: Từ vựng & Ôn tập", ":material/menu_book: Kiến thức tiếng Nga"]
+    try:
+        # key giúp Streamlit nhớ tab đang mở sau mỗi lần chạy lại (không bị nhảy về tab đầu)
+        tab1, tab2, tab3 = st.tabs(tab_labels, key="main_tabs")
+    except TypeError:  # Streamlit cũ chưa có tham số key
+        tab1, tab2, tab3 = st.tabs(tab_labels)
 
     with tab1:
         if not st.session_state.get("auth_username"):

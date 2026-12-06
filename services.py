@@ -1453,6 +1453,50 @@ def apply_vocab_review_rating(ru_accent: str, rating: int) -> None:
     sync_current_account_to_db()
 
 
+def preview_review_days(item: Dict[str, Any], rating: int) -> int:
+    """Số ngày đến lần ôn kế tiếp nếu chấm thẻ này với mức rating (0 = ôn lại hôm nay)."""
+    now_dt = datetime.now()
+    upd = compute_review_update(item if isinstance(item, dict) else {}, rating, now_dt)
+    next_day = datetime.strptime(upd["next_review"], "%Y-%m-%d").date()
+    return max(0, (next_day - now_dt.date()).days)
+
+
+def deck_progress(deck_items: List[Dict[str, Any]], saved_list: List[Dict[str, Any]]) -> Tuple[int, int]:
+    """(số từ đã thuộc, tổng từ) của một bộ, tính theo sổ cá nhân (đã thuộc = mastered hoặc level >= 2)."""
+    learned_keys = {
+        v.get("ru_accent") for v in saved_list
+        if v.get("ru_accent") and (v.get("mastered") or int(v.get("level", 0) or 0) >= 2)
+    }
+    done = sum(1 for it in deck_items if it.get("ru_accent") in learned_keys)
+    return done, len(deck_items)
+
+
+def rate_vocab_card(card: Dict[str, Any], rating: int) -> None:
+    """Chấm mức nhớ cho một thẻ bất kỳ (kể cả thẻ trong kho): thẻ chưa có trong sổ sẽ được tự thêm vào trước."""
+    ru = card.get("ru_accent")
+    if not ru:
+        return
+    saved = st.session_state.get("saved_vocab_notebook")
+    if not isinstance(saved, list) or not any(v.get("ru_accent") == ru for v in saved):
+        add_vocab_items_to_notebook([card])
+    apply_vocab_review_rating(ru, rating)
+
+
+def search_vocab_items(items: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
+    """Tìm theo tiếng Nga (bỏ dấu trọng âm), tiếng Việt, tiếng Anh hoặc phiên âm; query rỗng trả về toàn bộ."""
+    q = (query or "").strip().lower().replace("\u0301", "")
+    if not q:
+        return list(items)
+    out = []
+    for x in items:
+        hay = " ".join(
+            str(x.get(k, "")) for k in ("ru_accent", "vi", "en", "pronunciation")
+        ).lower().replace("\u0301", "")
+        if q in hay:
+            out.append(x)
+    return out
+
+
 def add_vocab_items_to_notebook(items: List[Dict[str, str]]) -> int:
     if "saved_vocab_notebook" not in st.session_state:
         st.session_state["saved_vocab_notebook"] = []
@@ -1472,6 +1516,8 @@ def add_vocab_items_to_notebook(items: List[Dict[str, str]]) -> int:
                     "pronunciation": pron,
                     "pronunciation_hint": pron,
                     "example": str(it.get("example", "")).strip(),
+                    "example_vi": str(it.get("example_vi", "")).strip(),
+                    "cefr": str(it.get("cefr", "")).strip(),
                     "level": 0,
                     "next_review": today,
                     "mastered": False,

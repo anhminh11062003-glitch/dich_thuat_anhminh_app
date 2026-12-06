@@ -101,19 +101,19 @@ STARTER_DECK_SURVIVAL: List[Dict[str, str]] = [
     {"ru_accent": "До свида́ния", "pronunciation": "đa xờ-vi-đa-ni-ya", "vi": "Tạm biệt (lịch sự)", "en": "Goodbye", "example": "До свида́ния, до за́втра!"},
     {"ru_accent": "Пока́", "pronunciation": "pa-ka", "vi": "Tạm biệt (bạn bè)", "en": "Bye", "example": "Пока́, уви́димся ве́чером!"},
     {"ru_accent": "Ско́лько сто́ит?", "pronunciation": "xkôn-kơ xto-it", "vi": "Bao nhiêu tiền?", "en": "How much does it cost?", "example": "Ско́лько сто́ит э́тот хлеб?"},
-    {"ru_accent": "Магази́н", "pronunciation": "ma-ga-zin", "vi": "Cửa hàng / Siêu thị nhỏ", "en": "Shop / Store", "example": "Я иду́ в магази́н за продуктами."},
+    {"ru_accent": "Магази́н", "pronunciation": "ma-ga-zin", "vi": "Cửa hàng / Siêu thị nhỏ", "en": "Shop / Store", "example": "Я иду́ в магази́н за проду́ктами."},
     {"ru_accent": "Суперма́ркет", "pronunciation": "xu-pêr-már-kêt", "vi": "Siêu thị lớn", "en": "Supermarket", "example": "Ря́дом с обща́гой есть суперма́ркет."},
-    {"ru_accent": "Ка́сса", "pronunciation": "ká-xa", "vi": "Quầy thu ngân", "en": "Cashier / Checkout", "example": "Опла́та на ка́ссе картой."},
+    {"ru_accent": "Ка́сса", "pronunciation": "ká-xa", "vi": "Quầy thu ngân", "en": "Cashier / Checkout", "example": "Опла́та на ка́ссе ка́ртой."},
     {"ru_accent": "Паке́т", "pronunciation": "pa-kiết", "vi": "Túi ni-lông / Túi đựng đồ", "en": "Plastic bag", "example": "Ну́жен паке́т? — Да, спаси́бо."},
     {"ru_accent": "Чек", "pronunciation": "chếch", "vi": "Hóa đơn thanh toán", "en": "Receipt", "example": "Возьми́те, пожа́луйста, ваш чек."},
     {"ru_accent": "Вода́", "pronunciation": "va-đa", "vi": "Nước uống", "en": "Water", "example": "Мне ну́жна буты́лка воды́."},
-    {"ru_accent": "Метро́", "pronunciation": "mê-trô", "vi": "Tàu điện ngầm", "en": "Metro / Subway", "example": "Станция метро́ недалеко́ отсю́да."},
+    {"ru_accent": "Метро́", "pronunciation": "mê-trô", "vi": "Tàu điện ngầm", "en": "Metro / Subway", "example": "Ста́нция метро́ недалеко́ отсю́да."},
     {"ru_accent": "Авто́бус", "pronunciation": "áp-tô-bux", "vi": "Xe buýt", "en": "Bus", "example": "Авто́бус идёт до университе́та."},
     {"ru_accent": "Остано́вка", "pronunciation": "a-xta-nốp-ka", "vi": "Trạm dừng xe buýt", "en": "Bus stop", "example": "Сле́дующая остано́вка — моя́."},
     {"ru_accent": "Нале́во / Напра́во", "pronunciation": "na-lê-vơ / na-pra-vơ", "vi": "Bên trái / Bên phải", "en": "To the left / To the right", "example": "Поверни́те напра́во за угло́м."},
     {"ru_accent": "Пря́мо", "pronunciation": "pria-mơ", "vi": "Đi thẳng", "en": "Straight ahead", "example": "Иди́те пря́мо пять мину́т."},
     {"ru_accent": "Оди́н / Два / Три", "pronunciation": "a-đin / dơ-va / tri", "vi": "Một / Hai / Ba", "en": "One / Two / Three", "example": "У меня́ оди́н вопро́с."},
-    {"ru_accent": "Четы́ре / Пять", "pronunciation": "chi-tư-ri / piát", "vi": "Bốn / Năm", "en": "Four / Five", "example": "Через пять мину́т выхо́дим."},
+    {"ru_accent": "Четы́ре / Пять", "pronunciation": "chi-tư-ri / piát", "vi": "Bốn / Năm", "en": "Four / Five", "example": "Че́рез пять мину́т выхо́дим."},
     {"ru_accent": "Де́сять / Сто", "pronunciation": "đê-xít / xtô", "vi": "Mười / Một trăm", "en": "Ten / One hundred", "example": "Э́то сто́ит сто рубле́й."},
     {"ru_accent": "Помоги́те!", "pronunciation": "pa-ma-gi-che", "vi": "Hãy giúp tôi với!", "en": "Help me!", "example": "Помоги́те, я не говорю́ по-ру́сски."},
 ]
@@ -139,31 +139,31 @@ STARTER_DECK_PODFAK: List[Dict[str, str]] = [
     {"ru_accent": "Мо́жно вопро́с?", "pronunciation": "môzh-nơ va-prôx", "vi": "Em hỏi một câu được không ạ?", "en": "May I ask a question?", "example": "Извини́те, мо́жно вопро́с?"},
     {"ru_accent": "Расписа́ние", "pronunciation": "rơx-pi-xa-ni-yê", "vi": "Thời khóa biểu", "en": "Schedule / Timetable", "example": "Посмотри́ расписа́ние на по́чте."},
     {"ru_accent": "Понеде́льник / Вто́рник", "pronunciation": "pa-ni-đên-nhik / pơ-tôr-nhik", "vi": "Thứ Hai / Thứ Ba", "en": "Monday / Tuesday", "example": "В понеде́льник у нас фоне́тика."},
-    {"ru_accent": "Среда́ / Четве́рг", "pronunciation": "xrê-đa / chit-viếrc", "vi": "Thứ Tư / Thứ Năm", "en": "Wednesday / Thursday", "example": "В среду бу́дет дикта́нт."},
+    {"ru_accent": "Среда́ / Четве́рг", "pronunciation": "xrê-đa / chit-viếrc", "vi": "Thứ Tư / Thứ Năm", "en": "Wednesday / Thursday", "example": "В сре́ду бу́дет дикта́нт."},
     {"ru_accent": "Пя́тница / Суббо́та", "pronunciation": "piát-nhi-txa / xu-bô-ta", "vi": "Thứ Sáu / Thứ Bảy", "example": "В суббо́ту у нас то́лько одна́ па́ра.", "en": "Friday / Saturday"},
     {"ru_accent": "Воскресе́нье", "pronunciation": "vơx-krê-xên-yê", "vi": "Chủ Nhật", "en": "Sunday", "example": "В воскресе́нье мы отдыха́ем."},
     {"ru_accent": "Сего́дня / За́втра", "pronunciation": "xi-vốt-nha / záp-tra", "vi": "Hôm nay / Ngày mai", "en": "Today / Tomorrow", "example": "Сего́дня холо́дная пого́да."},
     {"ru_accent": "Вчера́", "pronunciation": "pơ-chê-ra", "vi": "Hôm qua", "en": "Yesterday", "example": "Вчера́ мы писа́ли тест."},
-    {"ru_accent": "Экза́мен / Зачёт", "pronunciation": "êc-za-mên / za-chốt", "vi": "Bài thi / Đạt môn (tính chỉ)", "en": "Exam / Pass test", "example": "В ма́е мы сдаём экза́мен по русскому."},
+    {"ru_accent": "Экза́мен / Зачёт", "pronunciation": "êc-za-mên / za-chốt", "vi": "Bài thi / Đạt môn (tính chỉ)", "en": "Exam / Pass test", "example": "В ма́е мы сдаём экза́мен по ру́сскому."},
 ]
 
 STARTER_DECK_DORM_DOCS: List[Dict[str, str]] = [
     {"ru_accent": "Общежи́тие", "pronunciation": "ap-si-zhư-chi-yê", "vi": "Ký túc xá", "en": "Dormitory", "example": "На́ше общежи́тие нахо́дится ря́дом с метро́."},
     {"ru_accent": "Ко́мната", "pronunciation": "kôm-na-ta", "vi": "Phòng ở", "en": "Room", "example": "Моя́ ко́мната на пя́том этаже́."},
     {"ru_accent": "Сосе́д по ко́мнате", "pronunciation": "xa-xiết pa kôm-na-chê", "vi": "Bạn cùng phòng", "en": "Roommate", "example": "Мой сосе́д по ко́мнате — то́же из Вьетна́ма."},
-    {"ru_accent": "Коменда́нт", "pronunciation": "ka-mên-đánt", "vi": "Quản lý ký túc xá", "en": "Dormitory manager", "example": "Обрати́тесь к коменда́нту по по́воду ключей."},
+    {"ru_accent": "Коменда́нт", "pronunciation": "ka-mên-đánt", "vi": "Quản lý ký túc xá", "en": "Dormitory manager", "example": "Обрати́тесь к коменда́нту по по́воду ключе́й."},
     {"ru_accent": "Па́спорт", "pronunciation": "pát-xpơrt", "vi": "Hộ chiếu", "en": "Passport", "example": "Всегда́ носи́те с собо́й па́спорт."},
-    {"ru_accent": "Ви́за", "pronunciation": "vi-za", "vi": "Thị thực (Visa)", "en": "Visa", "example": "Ну́жно продли́ть ви́зу заранее."},
+    {"ru_accent": "Ви́за", "pronunciation": "vi-za", "vi": "Thị thực (Visa)", "en": "Visa", "example": "Ну́жно продли́ть ви́зу зара́нее."},
     {"ru_accent": "Миграцио́нная ка́рта", "pronunciation": "mi-gra-txi-ôn-na-ya kár-ta", "vi": "Thẻ di trú (nhận ở sân bay)", "en": "Migration card", "example": "Не потеря́йте миграцио́нную ка́рту!"},
     {"ru_accent": "Регистра́ция", "pronunciation": "ri-gix-trá-txi-ya", "vi": "Giấy đăng ký tạm trú", "en": "Temporary registration", "example": "Когда́ бу́дет гото́ва моя́ регистра́ция?"},
     {"ru_accent": "Студе́нческий биле́т", "pronunciation": "xtu-đên-chix-ki bi-lết", "vi": "Thẻ sinh viên", "en": "Student ID card", "example": "Покажи́те студе́нческий биле́т на вхо́де."},
     {"ru_accent": "Про́пуск", "pronunciation": "prô-puxk", "vi": "Thẻ từ ra vào trường / KTX", "en": "Access pass", "example": "Я оста́вил про́пуск на столе́."},
     {"ru_accent": "Страхо́вка", "pronunciation": "xtra-khốp-ka", "vi": "Bảo hiểm y tế", "en": "Medical insurance", "example": "Без страхо́вки нельзя́ жить в общежи́тии."},
-    {"ru_accent": "Медпу́нкт / Поликли́ника", "pronunciation": "mêt-punc / pa-li-kli-ni-ka", "vi": "Phòng y tế / Phòng khám đa khoa", "en": "Medical office / Clinic", "example": "Если температу́ра, иди́те в медпу́нкт."},
+    {"ru_accent": "Медпу́нкт / Поликли́ника", "pronunciation": "mêt-punc / pa-li-kli-ni-ka", "vi": "Phòng y tế / Phòng khám đa khoa", "en": "Medical office / Clinic", "example": "Е́сли температу́ра, иди́те в медпу́нкт."},
     {"ru_accent": "Спра́вка", "pronunciation": "xpráp-ka", "vi": "Giấy xác nhận / Giấy khám sức khỏe", "en": "Official certificate", "example": "Возьми́те спра́вку об обуче́нии в декана́те."},
     {"ru_accent": "Декана́т", "pronunciation": "đi-ka-nát", "vi": "Văn phòng khoa", "en": "Dean's office", "example": "Декана́т рабо́тает с девяти́ до пяти́."},
     {"ru_accent": "Ключ", "pronunciation": "kơ-liút", "vi": "Chìa khóa phòng", "en": "Key", "example": "Возьми́ ключ на ва́хте."},
-    {"ru_accent": "Ва́хта", "pronunciation": "vák-ta", "vi": "Quầy bảo vệ / Lễ tân KTX", "en": "Security desk", "example": "Сда́йте ключ на ва́хту перед вы́ходом."},
+    {"ru_accent": "Ва́хта", "pronunciation": "vák-ta", "vi": "Quầy bảo vệ / Lễ tân KTX", "en": "Security desk", "example": "Сда́йте ключ на ва́хту пе́ред вы́ходом."},
     {"ru_accent": "Ку́хня", "pronunciation": "kúkh-nha", "vi": "Nhà bếp chung", "en": "Kitchen", "example": "На ку́хне есть плита́ и ра́ковина."},
     {"ru_accent": "Душ / Туале́т", "pronunciation": "đút / tu-a-lết", "vi": "Phòng tắm / Nhà vệ sinh", "en": "Shower / Toilet", "example": "Душ рабо́тает круглосу́точно."},
     {"ru_accent": "Пра́чечная", "pronunciation": "prá-chêt-na-ya", "vi": "Phòng giặt đồ", "en": "Laundry room", "example": "Стира́льные маши́ны сто́ят в пра́чечной."},
@@ -228,7 +228,7 @@ DECK_MATH: List[Dict[str, str]] = [
     {"ru_accent": "Координа́та", "pronunciation": "ka-ar-đi-ná-ta", "vi": "Tọa độ", "en": "Coordinate", "example": "Зада́йте координа́ты це́нтра тя́жести."},
     {"ru_accent": "Пло́щадь", "pronunciation": "plô-sơt", "vi": "Diện tích", "en": "Area", "example": "Пло́щадь ватерли́нии измеря́ется в квадра́тных ме́трах."},
     {"ru_accent": "Объём", "pronunciation": "ap-yôm", "vi": "Thể tích", "en": "Volume", "example": "Объём подво́дной ча́сти ко́рпуса."},
-    {"ru_accent": "У́гол", "pronunciation": "ú-gơn", "vi": "Góc", "en": "Angle", "example": "У́гол кре́на не до́лжен превыша́ть норму."},
+    {"ru_accent": "У́гол", "pronunciation": "ú-gơn", "vi": "Góc", "en": "Angle", "example": "У́гол кре́на не до́лжен превыша́ть но́рму."},
     {"ru_accent": "Ко́рень", "pronunciation": "kô-rên", "vi": "Căn bậc / Nghiệm", "en": "Root", "example": "Извлеки́те квадра́тный ко́рень из числа́."},
     {"ru_accent": "Сте́пень", "pronunciation": "xtê-pên", "vi": "Lũy thừa / Bậc", "en": "Power / Degree", "example": "Возведи́те число́ в тре́тью сте́пень."},
     {"ru_accent": "Логари́фм", "pronunciation": "la-ga-rífm", "vi": "Lô-ga-rít", "en": "Logarithm", "example": "Использу́йте натура́льный логари́фм."},
@@ -246,7 +246,7 @@ DECK_MATH: List[Dict[str, str]] = [
 
 DECK_PHYSICS_MECHANICS: List[Dict[str, str]] = [
     {"ru_accent": "Фи́зика", "pronunciation": "fí-zi-ka", "vi": "Vật lý học", "en": "Physics", "example": "На ла́бе по фи́зике мы измеря́ли ускоре́ние."},
-    {"ru_accent": "Меха́ника", "pronunciation": "mi-khá-ni-ka", "vi": "Cơ học", "en": "Mechanics", "example": "Теорети́ческая меха́ника — осно́ва инженерного расчёта."},
+    {"ru_accent": "Меха́ника", "pronunciation": "mi-khá-ni-ka", "vi": "Cơ học", "en": "Mechanics", "example": "Теорети́ческая меха́ника — осно́ва инжене́рного расчёта."},
     {"ru_accent": "Си́ла", "pronunciation": "xí-la", "vi": "Lực", "en": "Force", "example": "Си́ла Архиме́да подде́рживает су́дно на воде́."},
     {"ru_accent": "Ско́рость", "pronunciation": "xkô-rơxt", "vi": "Vận tốc / Tốc độ", "en": "Velocity / Speed", "example": "Ско́рость хо́да су́дна — пятна́дцать узло́в."},
     {"ru_accent": "Ускоре́ние", "pronunciation": "u-xka-rê-ni-yê", "vi": "Gia tốc", "en": "Acceleration", "example": "Ускоре́ние равно́ произво́дной ско́рости."},
@@ -255,13 +255,13 @@ DECK_PHYSICS_MECHANICS: List[Dict[str, str]] = [
     {"ru_accent": "Пло́тность", "pronunciation": "plôt-nơxt", "vi": "Khối lượng riêng / Mật độ", "en": "Density", "example": "Пло́тность морско́й воды́ вы́ше, чем пре́сной."},
     {"ru_accent": "Давле́ние", "pronunciation": "đa-vlê-ni-yê", "vi": "Áp suất", "en": "Pressure", "example": "Гидростати́ческое давле́ние растёт с глубино́й."},
     {"ru_accent": "Эне́ргия", "pronunciation": "ê-nêr-gi-ya", "vi": "Năng lượng", "en": "Energy", "example": "Зако́н сохране́ния эне́ргии."},
-    {"ru_accent": "Мо́щность", "pronunciation": "môt-nơxt", "vi": "Công suất", "en": "Power", "example": "Мо́щность гла́вного дви́гателя — десять мегава́тт."},
+    {"ru_accent": "Мо́щность", "pronunciation": "môt-nơxt", "vi": "Công suất", "en": "Power", "example": "Мо́щность гла́вного дви́гателя — де́сять мегава́тт."},
     {"ru_accent": "Моме́нт си́лы", "pronunciation": "ma-mênt xí-lư", "vi": "Mô-men lực", "en": "Torque / Moment of force", "example": "Восстана́вливающий моме́нт возвраща́ет су́дно в ро́вное положе́ние."},
     {"ru_accent": "Тре́ние", "pronunciation": "trê-ni-yê", "vi": "Ma sát", "en": "Friction", "example": "Сопротивле́ние тре́ния во́ды о ко́рпус."},
     {"ru_accent": "Напряже́ние", "pronunciation": "na-pri-zhê-ni-yê", "vi": "Ứng suất (cơ) / Điện áp (điện)", "en": "Stress / Voltage", "example": "Допусти́мое напряже́ние в листе́ обши́вки."},
     {"ru_accent": "Деформа́ция", "pronunciation": "đi-far-má-txi-ya", "vi": "Biến dạng", "en": "Deformation / Strain", "example": "Упру́гая и пласти́ческая деформа́ция мета́лла."},
     {"ru_accent": "Про́чность", "pronunciation": "prôt-nơxt", "vi": "Độ bền", "en": "Strength", "example": "Расчёт о́бщей про́чности ко́рпуса су́дна."},
-    {"ru_accent": "Изги́б", "pronunciation": "iz-gíp", "vi": "Uốn (mô-men uốn)", "en": "Bending", "example": "На волне́ ко́рпус испытывает о́бщий изги́б."},
+    {"ru_accent": "Изги́б", "pronunciation": "iz-gíp", "vi": "Uốn (mô-men uốn)", "en": "Bending", "example": "На волне́ ко́рпус испы́тывает о́бщий изги́б."},
     {"ru_accent": "Круче́ние", "pronunciation": "kru-chê-ni-yê", "vi": "Xoắn", "en": "Torsion", "example": "Гребно́й вал рабо́тает на круче́ние."},
     {"ru_accent": "Колеба́ния / Вибра́ция", "pronunciation": "ka-li-bá-ni-ya / vi-brá-txi-ya", "vi": "Dao động / Rung động", "en": "Oscillation / Vibration", "example": "Ну́жно сни́зить вибра́цию ко́рпуса."},
     {"ru_accent": "Гидромеха́ника", "pronunciation": "gi-đrơ-mi-khá-ni-ka", "vi": "Cơ học chất lưu / Thủy cơ học", "en": "Fluid mechanics", "example": "Гидромеха́ника изуча́ет обтека́ние ко́рпуса водо́й."},
@@ -281,7 +281,7 @@ DECK_CHEMISTRY_MATERIALS: List[Dict[str, str]] = [
     {"ru_accent": "А́том", "pronunciation": "á-tơm", "vi": "Nguyên tử", "en": "Atom", "example": "Строе́ние а́тома желе́за."},
     {"ru_accent": "Моле́кула", "pronunciation": "ma-lê-ku-la", "vi": "Phân tử", "en": "Molecule", "example": "Моле́кула воды́ состои́т из водоро́да и кислоро́да."},
     {"ru_accent": "Химреа́кция / Реа́кция", "pronunciation": "ri-ák-txi-ya", "vi": "Phản ứng hóa học", "en": "Chemical reaction", "example": "Окисли́тельно-восстанови́тельная реа́кция."},
-    {"ru_accent": "Кислота́", "pronunciation": "kix-la-tá", "vi": "Axit", "en": "Acid", "example": "Серная кислота́ — си́льный реаге́нт."},
+    {"ru_accent": "Кислота́", "pronunciation": "kix-la-tá", "vi": "Axit", "en": "Acid", "example": "Се́рная кислота́ — си́льный реаге́нт."},
     {"ru_accent": "Щёлочь / Основа́ние", "pronunciation": "siô-lơt / ax-na-vá-ni-yê", "vi": "Kiềm / Bazơ", "en": "Alkali / Base", "example": "Нейтрализа́ция кислоты́ щёлочью."},
     {"ru_accent": "Соль", "pronunciation": "xôn", "vi": "Muối", "en": "Salt", "example": "Солёность морско́й воды́ ускоря́ет корро́зию."},
     {"ru_accent": "Раство́р", "pronunciation": "rax-tvôr", "vi": "Dung dịch", "en": "Solution", "example": "Концентра́ция раство́ра."},
@@ -292,7 +292,7 @@ DECK_CHEMISTRY_MATERIALS: List[Dict[str, str]] = [
     {"ru_accent": "Сплав", "pronunciation": "xpláf", "vi": "Hợp kim", "en": "Alloy", "example": "Алюми́ниевый сплав для надстро́йки су́дна."},
     {"ru_accent": "Тита́н", "pronunciation": "chi-tán", "vi": "Ti-tan (hợp kim chống ăn mòn)", "en": "Titanium", "example": "Тита́н не ржаве́ет в морско́й воде́."},
     {"ru_accent": "Компози́т", "pronunciation": "kam-pa-zít", "vi": "Vật liệu composite", "en": "Composite material", "example": "Ко́рпус ка́тера сде́лан из компози́та."},
-    {"ru_accent": "Сва́рка", "pronunciation": "xvár-ka", "vi": "Hàn kim loại", "en": "Welding", "example": "Электродугова́я сва́рка секций ко́рпуса."},
+    {"ru_accent": "Сва́рка", "pronunciation": "xvár-ka", "vi": "Hàn kim loại", "en": "Welding", "example": "Электродугова́я сва́рка се́кций ко́рпуса."},
     {"ru_accent": "Сварно́й шов", "pronunciation": "xvar-nôi sốp", "vi": "Mối hàn", "en": "Weld seam", "example": "Ультразвуково́й контро́ль сварно́го шва."},
     {"ru_accent": "Термообрабо́тка", "pronunciation": "têr-ma-a-bra-bôt-ka", "vi": "Nhiệt luyện", "en": "Heat treatment", "example": "Термообрабо́тка повыша́ет твёрдость дета́ли."},
     {"ru_accent": "Твёрдость", "pronunciation": "tviôr-dơxt", "vi": "Độ cứng", "en": "Hardness", "example": "Измере́ние твёрдости ста́ли по Брине́ллю."},
@@ -374,7 +374,7 @@ DECK_MARINE_POWER_AUTO: List[Dict[str, str]] = [
     {"ru_accent": "Маши́нное отделе́ние", "pronunciation": "ma-sư-nơ-yê at-đi-lê-ni-yê", "vi": "Buồng máy", "en": "Engine room", "example": "Гла́вный дви́гатель устано́влен в маши́нном отделе́нии."},
     {"ru_accent": "Валопрово́д", "pronunciation": "va-la-pra-vôt", "vi": "Hệ trục chân vịt", "en": "Shafting / Propeller shaft", "example": "Валопрово́д передаёт крутя́щий моме́нт на винт."},
     {"ru_accent": "Реду́ктор", "pronunciation": "ri-đúk-tơr", "vi": "Hộp giảm tốc", "en": "Reduction gearbox", "example": "Реду́ктор снижа́ет частоту́ враще́ния ва́ла."},
-    {"ru_accent": "Генера́тор", "pronunciation": "gi-ni-rá-tơr", "vi": "Máy phát điện", "en": "Generator", "example": "Дизель-генера́тор пита́ет судову́ю электросе́ть."},
+    {"ru_accent": "Генера́тор", "pronunciation": "gi-ni-rá-tơr", "vi": "Máy phát điện", "en": "Generator", "example": "Ди́зель-генера́тор пита́ет судову́ю электросе́ть."},
     {"ru_accent": "Электродви́гатель", "pronunciation": "ê-lêk-tra-đví-ga-chên", "vi": "Động cơ điện", "en": "Electric motor", "example": "Гребно́й электродви́гатель на ледоко́ле."},
     {"ru_accent": "Насо́с", "pronunciation": "na-xôx", "vi": "Máy bơm", "en": "Pump", "example": "Центробе́жный балла́стный насо́с."},
     {"ru_accent": "Компре́ссор", "pronunciation": "kam-prê-xơr", "vi": "Máy nén khí", "en": "Compressor", "example": "Пусково́й во́здух подаётся от компре́ссора."},
@@ -385,7 +385,7 @@ DECK_MARINE_POWER_AUTO: List[Dict[str, str]] = [
     {"ru_accent": "Да́тчик", "pronunciation": "đát-chik", "vi": "Cảm biến", "en": "Sensor", "example": "Да́тчик температу́ры и давле́ния ма́сла."},
     {"ru_accent": "Контро́ллер (ПЛК)", "pronunciation": "kan-trô-lêr", "vi": "Bộ điều khiển lập trình (PLC)", "en": "Controller (PLC)", "example": "Программи́руемый логи́ческий контро́ллер."},
     {"ru_accent": "Систе́ма управле́ния", "pronunciation": "xi-xtê-ma u-pra-vlê-ni-ya", "vi": "Hệ thống điều khiển", "en": "Control system", "example": "Систе́ма автомати́ческого управле́ния ку́рсом."},
-    {"ru_accent": "Обра́тная связь", "pronunciation": "a-brát-na-ya xviáz", "vi": "Hồi tiếp (điều khiển tự động)", "en": "Feedback", "example": "Контур регули́рования с отрица́тельной обра́тной свя́зью."},
+    {"ru_accent": "Обра́тная связь", "pronunciation": "a-brát-na-ya xviáz", "vi": "Hồi tiếp (điều khiển tự động)", "en": "Feedback", "example": "Ко́нтур регули́рования с отрица́тельной обра́тной свя́зью."},
     {"ru_accent": "Гидра́влика", "pronunciation": "gi-đrá-vli-ka", "vi": "Thủy lực", "en": "Hydraulics", "example": "Гидравли́ческий при́вод рулево́й маши́ны."},
     {"ru_accent": "КПД (Коэффицие́нт поле́зного де́йствия)", "pronunciation": "ka-pê-đê", "vi": "Hiệu suất", "en": "Efficiency", "example": "КПД совреме́нного ди́зеля достига́ет пяти́десяти проце́нтов."},
     {"ru_accent": "Выхлопны́е га́зы", "pronunciation": "vư-khla-pnư-yê gá-zư", "vi": "Khí xả động cơ", "en": "Exhaust gases", "example": "Очи́стка выхлопны́х га́зов по но́рмам IMO."},
@@ -410,7 +410,7 @@ DECK_OCEAN_TECH_NAV: List[Dict[str, str]] = [
     {"ru_accent": "Волне́ние мо́ря", "pronunciation": "val-nhê-ni-yê mô-ria", "vi": "Sóng biển / Trạng thái biển", "en": "Sea state / Waves", "example": "Волне́ние мо́ря достига́ет пяти́ ба́ллов."},
     {"ru_accent": "Тече́ние", "pronunciation": "chi-chê-ni-yê", "vi": "Hải lưu / Dòng chảy", "en": "Ocean current", "example": "Си́льное подво́дное тече́ние."},
     {"ru_accent": "Шельф", "pronunciation": "sênf", "vi": "Thềm lục địa", "en": "Continental shelf", "example": "Освое́ние аркти́ческого ше́льфа."},
-    {"ru_accent": "Конте́йнеровоз", "pronunciation": "kan-têy-nhi-ra-vôx", "vi": "Tàu chở container", "en": "Container ship", "example": "Современный конте́йнеровоз перево́зит ты́сячи конте́йнеров."},
+    {"ru_accent": "Конте́йнеровоз", "pronunciation": "kan-têy-nhi-ra-vôx", "vi": "Tàu chở container", "en": "Container ship", "example": "Совреме́нный конте́йнеровоз перево́зит ты́сячи конте́йнеров."},
     {"ru_accent": "Та́нкер / Газово́з", "pronunciation": "tán-kêr / ga-za-vôx", "vi": "Tàu chở dầu / Tàu chở khí hóa lỏng (LNG)", "en": "Tanker / LNG carrier", "example": "Аркти́ческий газово́з ледо́вого кла́сса."},
     {"ru_accent": "Сухогру́з / Ба́лкер", "pronunciation": "xu-kha-grúx / bál-kêr", "vi": "Tàu chở hàng khô / Tàu hàng rời", "en": "Dry cargo ship / Bulk carrier", "example": "Ба́лкер перево́зит зерно́ и уго́ль."},
     {"ru_accent": "Букси́р", "pronunciation": "buk-xír", "vi": "Tàu kéo / Tàu lai dắt", "en": "Tugboat", "example": "Букси́р помога́ет су́дну при шварто́вке в порту́."},
@@ -428,7 +428,7 @@ DECK_ASPECT_VERBS_NSV_SV: List[Dict[str, str]] = [
     {"ru_accent": "повторя́ть — повтори́ть", "pronunciation": "pơp-ta-riát — pơp-ta-rít", "vi": "nhắc lại / ôn lại (НСВ — СВ · + C4)", "en": "to repeat / review", "example": "Повтори́те, пожа́луйста, э́то пра́вило."},
     {"ru_accent": "изуча́ть — изучи́ть", "pronunciation": "i-zu-chát — i-zu-chít", "vi": "nghiên cứu / học chuyên sâu (НСВ — СВ · + C4)", "en": "to study thoroughly", "example": "Мы изуча́ем тео́рию кора́бля на тре́тьем ку́рсе."},
     {"ru_accent": "гото́вить — пригото́вить", "pronunciation": "ga-tô-vit — pri-ga-tô-vit", "vi": "chuẩn bị / nấu ăn (НСВ — СВ · + C4)", "en": "to prepare / cook", "example": "Я пригото́вил докла́д к семина́ру."},
-    {"ru_accent": "люби́ть — полюби́ть", "pronunciation": "liu-bít — pa-liu-bít", "vi": "yêu thích / đem lòng yêu (НСВ — СВ · + C4)", "en": "to love / fall in love", "example": "Он сразу полюби́л Санкт-Петербу́рг."},
+    {"ru_accent": "люби́ть — полюби́ть", "pronunciation": "liu-bít — pa-liu-bít", "vi": "yêu thích / đem lòng yêu (НСВ — СВ · + C4)", "en": "to love / fall in love", "example": "Он сра́зу полюби́л Санкт-Петербу́рг."},
     {"ru_accent": "вспомина́ть — вспо́мнить", "pronunciation": "pơx-pa-mi-nát — pxpôm-nhit", "vi": "nhớ lại / hồi tưởng (НСВ — СВ · + C4)", "en": "to recall / remember", "example": "Я наконе́ц вспо́мнил э́ту фо́рмулу!"},
     {"ru_accent": "встреча́ть — встре́тить", "pronunciation": "pxtrê-chát — pxtrê-chit", "vi": "đón / gặp gỡ ai (НСВ — СВ · + C4)", "en": "to meet / pick up", "example": "Мы встре́тили но́вых студе́нтов в аэропорту́."},
     {"ru_accent": "поздравля́ть — поздра́вить", "pronunciation": "paz-đra-vliát — paz-đrá-vit", "vi": "chúc mừng (НСВ — СВ · + C4 + с C5)", "en": "to congratulate", "example": "Поздравля́ю вас с днём рожде́ния!"},
@@ -503,6 +503,23 @@ VOCAB_DECK_CATEGORIES: Dict[str, List[str]] = {
         "11. Kỹ thuật Đại dương, Robot ngầm & Hàng hải",
     ],
 }
+
+# Bổ sung cho 12 bộ cũ: bản dịch ví dụ tiếng Việt + cấp độ CEFR (nội dung nằm trong vocab_extras.py).
+from vocab_extras import OLD_DECK_CEFR, OLD_EXAMPLE_VI  # noqa: E402
+
+for _deck_name, _deck_items in ALL_VOCAB_DECKS.items():
+    _deck_no = int(_deck_name.split(".")[0])
+    for _item in _deck_items:
+        _example_vi = OLD_EXAMPLE_VI.get(_item["ru_accent"])
+        if _example_vi:
+            _item.setdefault("example_vi", _example_vi)
+        _item.setdefault("cefr", OLD_DECK_CEFR.get(_deck_no, "A2"))
+
+# Các bộ mở rộng (từ số 13 trở đi) nằm trong vocab_decks.py, chia 4 nhóm chủ đề mới.
+from vocab_decks import NEW_VOCAB_CATEGORIES, NEW_VOCAB_DECKS  # noqa: E402
+
+ALL_VOCAB_DECKS.update(NEW_VOCAB_DECKS)
+VOCAB_DECK_CATEGORIES.update(NEW_VOCAB_CATEGORIES)
 
 
 RUSSIAN_ALPHABET_SAMPLES: List[Dict[str, str]] = [
