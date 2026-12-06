@@ -18,6 +18,7 @@ from services import (
     REVIEW_INTERVAL_DAYS,
     _generate_quiz_question,
     add_vocab_items_to_notebook,
+    apply_quiz_srs_result,
     compute_study_streak,
     deck_progress,
     export_vocab_to_anki_csv,
@@ -30,7 +31,7 @@ from services import (
     update_notebook_item,
 )
 from sound_fx import sfx_wav
-from ui_components import esc, render_html
+from ui_components import esc, render_html, render_tts_audio
 
 MY_CAT = "Sổ của tôi"
 SLANG_CAT = "Từ lóng SV"
@@ -40,6 +41,22 @@ DECK_SLANG = "30 từ lóng sinh viên Nga"
 MODE_CARDS = "Học thẻ"
 MODE_QUIZ = "Trắc nghiệm"
 MODE_LIB = "Thư viện & sổ"
+
+SRS_STATUS_LABELS: Dict[int, str] = {
+    0: "Chưa nhớ",
+    1: "Đang nhớ",
+    2: "Thuộc kỹ",
+    3: "Nhớ vững",
+    4: "Thành thạo",
+    5: "Nằm lòng",
+}
+
+
+def _srs_status_label(in_note: Optional[Dict[str, Any]]) -> str:
+    if not in_note:
+        return "Từ mới"
+    lvl = max(0, int(in_note.get("level", 0) or 0))
+    return SRS_STATUS_LABELS.get(min(lvl, max(SRS_STATUS_LABELS)), "Nằm lòng")
 
 
 def _first_starter_deck() -> str:
@@ -321,8 +338,7 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
     raw_card = items[idx]
     card = enrich_from_library(raw_card)
     in_note = next((v for v in saved_list if v.get("ru_accent") == card.get("ru_accent")), None)
-    lvl = int((in_note or {}).get("level", 0) or 0)
-    status = {0: "Chưa nhớ", 1: "Đang nhớ", 2: "Thuộc kỹ"}.get(lvl, "") if in_note else "Từ mới"
+    status = _srs_status_label(in_note)
 
     pron = str(card.get("pronunciation") or card.get("pronunciation_hint") or "").strip()
     show_back = st.session_state["flashcard_show_back"]
@@ -359,8 +375,7 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
         if st.button("Phát âm", key="fc_tts", use_container_width=True):
             ru_clean = str(card.get("ru_accent", "")).split("(")[0].replace("́", "").strip()
             ab = generate_tts_audio(ru_clean, "ru", slow=is_slow_tts)
-            if ab:
-                st.audio(ab, format="audio/mp3")
+            render_tts_audio(ab)
     with b4:
         st.button("Tiếp", key="fc_next", use_container_width=True, on_click=_step, args=(1, len(items)))
 
@@ -556,8 +571,7 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
         )
         if st.button("Nghe từ cần đoán", key="btn_quiz_listen", type="primary", use_container_width=True):
             ab = generate_tts_audio(q.get("audio_text", ""), "ru", slow=is_slow_tts)
-            if ab:
-                st.audio(ab, format="audio/mp3")
+            render_tts_audio(ab)
     else:
         render_html(
             f"""
@@ -568,20 +582,32 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
             """
         )
 
+    target_item = q.get("target_item") or {}
+    target_key = str(target_item.get("ru_accent", "")).strip().lower()
+    in_notebook_now = bool(target_key) and any(
+        str(v.get("ru_accent", "")).strip().lower() == target_key for v in saved_list
+    )
+
     for opt_i, opt in enumerate(q["options"]):
         if st.button(opt, key=f"quiz_opt_{opt_i}", use_container_width=True, disabled=q["answered"] is not None):
             q["answered"] = opt
+            is_right = opt == q["correct"]
             st.session_state["quiz_total"] += 1
-            if opt == q["correct"]:
+            if is_right:
                 st.session_state["quiz_score"] += 1
             attempt_id = q.setdefault("attempt_id", uuid4().hex)
             day = datetime.now().strftime("%Y-%m-%d")
             if not record_study_activity(attempt_id, day):
                 pending = st.session_state.setdefault("pending_quiz_activity", {})
                 pending[attempt_id] = day
+            if in_notebook_now:
+                q["srs_updated"] = apply_quiz_srs_result(
+                    target_item, is_correct=is_right, operation_id=f"{attempt_id}:srs"
+                )
             st.rerun()
 
     if q["answered"] is not None:
+        is_right = q["answered"] == q["correct"]
         if q.get("mode") == "audio_to_vi":
             pron_reveal = f" ({q['reveal_pron']})" if q.get("reveal_pron") else ""
             answer_summary = f"{q.get('reveal_ru', '')}{pron_reveal} = {q['correct']}"
@@ -589,12 +615,32 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
             answer_summary = f"{q['prompt']} = {q['correct']}"
         render_html(_quiz_feedback_html(q["options"], q["correct"], q["answered"], answer_summary,
                                         seed=int(st.session_state.get("quiz_total", 0)) * 7919 + 13))
+        if q.get("srs_updated") is True:
+            st.caption(
+                "Đã nâng mức ôn tập của từ này trong sổ."
+                if is_right
+                else "Đã đặt lại lịch ôn hôm nay cho từ này trong sổ."
+            )
         if st.session_state.get("quiz_sound", True) and not q.get("sfx_played"):
             q["sfx_played"] = True  # chỉ phát một lần cho mỗi câu, các lần chạy lại trang sau đó không phát lại
-            _play_sfx("correct" if q["answered"] == q["correct"] else "wrong")
-        if st.button("Câu tiếp theo", type="primary", key="btn_quiz_next"):
-            st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
-            st.rerun()
+            _play_sfx("correct" if is_right else "wrong")
+        can_save_wrong = (not is_right) and bool(target_item.get("ru_accent")) and (not in_notebook_now)
+        if can_save_wrong:
+            act_c1, act_c2 = st.columns([1.1, 1.4])
+            with act_c1:
+                if st.button("Câu tiếp theo", type="primary", key="btn_quiz_next", use_container_width=True):
+                    st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
+                    st.rerun()
+            with act_c2:
+                if st.button("+ Lưu từ hay nhầm vào sổ", key="btn_quiz_save_wrong", use_container_width=True):
+                    added = add_vocab_items_to_notebook([target_item])
+                    if added is not None:
+                        st.toast("Đã lưu từ hay nhầm vào sổ ôn tập." if added else "Từ này đã có trong sổ.")
+                        st.rerun()
+        else:
+            if st.button("Câu tiếp theo", type="primary", key="btn_quiz_next"):
+                st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
+                st.rerun()
 
 
 def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:

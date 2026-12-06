@@ -1388,6 +1388,9 @@ CHỈ TRẢ VỀ đúng 1 JSON hợp lệ:
         return None, f"Lỗi đọc JSON từ Gemini: {exc}", elapsed, model_used
 
 
+MAX_UPLOAD_EXTRACT_CHARS = 8000
+
+
 def extract_text_from_uploaded_doc(uploaded_file) -> Tuple[Optional[str], Optional[str]]:
     name = uploaded_file.name.lower()
     raw_bytes = uploaded_file.getvalue()
@@ -1627,6 +1630,41 @@ def rate_vocab_card(card: Dict[str, Any], rating: int) -> bool:
     return _review_vocab_card(card, rating, allow_add=allow_add)
 
 
+def apply_quiz_srs_result(
+    card: Dict[str, Any], is_correct: bool, *, operation_id: Optional[str] = None
+) -> Optional[bool]:
+    """Cập nhật lịch ôn SRS khi làm trắc nghiệm cho từ đã có trong sổ.
+    Trả về True nếu đã cập nhật, False nếu từ chưa có trong sổ hoặc chưa đến hạn (khi trả lời đúng), None nếu lưu lỗi."""
+    word = str((card or {}).get("ru_accent", "")).strip()
+    if not word:
+        return False
+    now = datetime.now()
+    day = now.strftime("%Y-%m-%d")
+    changed = False
+
+    def update(payload):
+        nonlocal changed
+        items = payload.get("vocab_notebook") or []
+        item = _find_vocab_item(items, word)
+        if item is None:
+            return False
+        if is_correct:
+            if not is_vocab_due_today(item, day):
+                return False
+            item.update(compute_review_update(item, 2, now))
+        else:
+            item.update(compute_review_update(item, 0, now))
+            items.remove(item)
+            items.append(item)
+        payload["vocab_notebook"] = items
+        changed = True
+
+    saved = save_learning_change(update, operation_id=operation_id)
+    if not changed:
+        return False
+    return True if saved else None
+
+
 def update_notebook_item(word: str, mastered: Optional[bool] = None) -> bool:
     """Xóa thẻ hoặc đặt trạng thái đã thuộc theo từ, kể cả khi thứ tự sổ đã thay đổi."""
     now = datetime.now()
@@ -1743,6 +1781,7 @@ def _generate_quiz_question(pool: List[Dict[str, Any]], quiz_dir: str = "ru_to_v
             "sub_hint": "Chọn từ tiếng Nga tương ứng:",
             "options": options,
             "answered": None,
+            "target_item": dict(target),
         }
 
     if quiz_dir == "audio_to_vi":
@@ -1760,6 +1799,7 @@ def _generate_quiz_question(pool: List[Dict[str, Any]], quiz_dir: str = "ru_to_v
             "sub_hint": "Bấm nghe phát âm tiếng Nga và chọn nghĩa tiếng Việt đúng:",
             "options": options,
             "answered": None,
+            "target_item": dict(target),
         }
 
     options = [target["vi"]] + [d["vi"] for d in distractors]
@@ -1771,4 +1811,5 @@ def _generate_quiz_question(pool: List[Dict[str, Any]], quiz_dir: str = "ru_to_v
         "sub_hint": "Chọn nghĩa tiếng Việt đúng:",
         "options": options,
         "answered": None,
+        "target_item": dict(target),
     }

@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 import random
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -59,6 +59,19 @@ def esc(text: Any) -> str:
 def render_html(html_str: str) -> None:
     cleaned_lines = [line.strip() for line in html_str.splitlines() if line.strip()]
     st.markdown("\n".join(cleaned_lines), unsafe_allow_html=True)
+
+
+def render_tts_audio(audio_bytes: Optional[bytes], *, autoplay: bool = True) -> None:
+    """Phát âm thanh MP3 một chạm (ưu tiên autoplay, tương thích ngược Streamlit cũ)."""
+    if not audio_bytes:
+        return
+    if autoplay:
+        try:
+            st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+            return
+        except TypeError:
+            pass
+    st.audio(audio_bytes, format="audio/mp3")
 
 
 def get_author_monogram_svg_uri() -> str:
@@ -1180,8 +1193,7 @@ def render_russian_knowledge_hub() -> None:
                 ex_word = sample_item["example"].split("(")[0].replace("\u0301", "").strip()
                 is_slow = bool(st.session_state.get("tts_slow_mode", False))
                 ab = generate_tts_audio(ex_word, "ru", slow=is_slow)
-                if ab:
-                    st.audio(ab, format="audio/mp3")
+                render_tts_audio(ab)
 
 
 def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: bool = False) -> None:
@@ -1235,8 +1247,7 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
         tts_lang = "ru" if re.search(r"[а-яА-ЯёЁ]", main_trans) else "vi"
         if st.button("Nghe bản dịch", key="tts_main_btn", use_container_width=True):
             audio_b = generate_tts_audio(main_trans.replace("\u0301", ""), tts_lang, slow=is_slow_tts)
-            if audio_b:
-                st.audio(audio_b, format="audio/mp3")
+            render_tts_audio(audio_b)
     if is_word_input and c_act3 is not None:
         with c_act3:
             if st.button("+ Lưu từ này", key="btn_save_single_word", use_container_width=True):
@@ -1375,8 +1386,7 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
                 with ex_btn_cols[idx]:
                     if st.button(f"Nghe ví dụ {idx + 1}", key=f"tts_ex_{idx}", use_container_width=True):
                         ab = generate_tts_audio(ex["ru"].replace("\u0301", ""), "ru", slow=is_slow_tts)
-                        if ab:
-                            st.audio(ab, format="audio/mp3")
+                        render_tts_audio(ab)
 
 
     def _sec_vocab() -> None:

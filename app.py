@@ -49,7 +49,9 @@ from services import (
     db_create_user,
     db_mutate_user,
     discover_working_gemini_models,
+    MAX_UPLOAD_EXTRACT_CHARS,
     export_users_to_csv,
+    extract_text_from_uploaded_doc,
     consume_demo_quota,
     fallback_fast_translate,
     generate_tts_audio,
@@ -74,6 +76,7 @@ from ui_components import (
     render_html,
     render_russian_knowledge_hub,
     render_translation_result,
+    render_tts_audio,
     save_remembered_admin,
     save_remembered_login,
 )
@@ -435,19 +438,19 @@ def main() -> None:
             else:
                 mode_lbl = st.radio(
                     "Chế độ model Gemini",
-                    options=["Siêu tốc (3.5 Flash-Lite)", "Chất lượng cao (3.8 Flash)"],
+                    options=["Siêu tốc", "Phân tích chuyên sâu"],
                     index=0 if st.session_state.get("ai_speed_mode", "fast") == "fast" else 1,
                     horizontal=False,
                 )
-                new_ai_mode = "quality" if "3.8" in mode_lbl else "fast"
+                new_ai_mode = "quality" if "chuyên sâu" in mode_lbl.lower() else "fast"
                 if new_ai_mode != st.session_state.get("ai_speed_mode", "fast"):
                     st.session_state["ai_speed_mode"] = new_ai_mode
                     st.session_state.pop("pinned_gemini_model", None)
                     st.rerun()
                 pref_now = PREFERRED_GEMINI_MODELS_QUALITY if new_ai_mode == "quality" else PREFERRED_GEMINI_MODELS_FAST
-                best_m = next((m for m in pref_now if m in models_avail), models_avail[0] if models_avail else "gemini-3.5-flash-lite")
+                best_m = next((m for m in pref_now if m in models_avail), models_avail[0] if models_avail else "gemini-2.5-flash")
                 top_m = st.session_state.get("pinned_gemini_model") or best_m
-                st.caption(f"Sẵn sàng · Model: `{top_m}`")
+                st.caption(f"Sẵn sàng · Model thực tế: `{top_m}`")
         else:
             if st.session_state.get("auth_username") and SHARED_DEMO_GEMINI_KEY and DAILY_DEMO_LIMIT > 0:
                 rem_quota = get_remaining_demo_quota()
@@ -622,6 +625,29 @@ def main() -> None:
                 placeholder="Nhập từ, câu hoặc đoạn văn (tiếng Nga hay tiếng Việt đều tự nhận diện chuẩn) để dịch, chia 6 cách, chia động từ và xem ví dụ...",
             )
 
+            with st.expander("Hoặc tải tệp tài liệu (.docx, .pdf, .txt, .md) để dịch", expanded=False):
+                uploaded_doc = st.file_uploader(
+                    "Chọn tệp tài liệu",
+                    type=["docx", "pdf", "txt", "md"],
+                    key="doc_uploader",
+                    label_visibility="collapsed",
+                )
+                if uploaded_doc is not None:
+                    if st.button("Trích xuất văn bản vào ô dịch", key="btn_extract_doc", use_container_width=True):
+                        extracted, doc_err = extract_text_from_uploaded_doc(uploaded_doc)
+                        if doc_err:
+                            st.error(doc_err)
+                        elif not extracted or not extracted.strip():
+                            st.warning("Tệp không có nội dung văn bản để dịch.")
+                        else:
+                            if len(extracted) > MAX_UPLOAD_EXTRACT_CHARS:
+                                extracted = extracted[:MAX_UPLOAD_EXTRACT_CHARS].rstrip()
+                                st.toast(f"Tệp khá dài — đã trích xuất {MAX_UPLOAD_EXTRACT_CHARS:,} ký tự đầu tiên.")
+                            else:
+                                st.toast(f"Đã nạp nội dung từ {uploaded_doc.name}.")
+                            st.session_state["pending_input_text"] = extracted
+                            st.rerun()
+
             if not source_text.strip() and not st.session_state.get("last_translation_result"):
                 st.markdown('<div class="am-quick-label">Thử nhanh một ví dụ:</div>', unsafe_allow_html=True)
                 quick_samples = ["Привет, как дела?", "корабль", "Спасибо большое", "Tôi đang học tiếng Nga"]
@@ -669,8 +695,7 @@ def main() -> None:
             has_cyr = bool(re.search(r"[а-яА-ЯёЁ]", source_text))
             lang_tts = "ru" if has_cyr else "vi"
             audio_b = generate_tts_audio(source_text, lang_tts, slow=bool(st.session_state.get("tts_slow_mode", False)))
-            if audio_b:
-                st.audio(audio_b, format="audio/mp3")
+            render_tts_audio(audio_b)
 
         retry_clicked = st.session_state.pop("retry_translation_requested", False)
         if translate_clicked or retry_clicked:
