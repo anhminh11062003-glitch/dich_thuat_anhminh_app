@@ -635,10 +635,10 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             background-color: {bg_subtle} !important;
         }}
 
-        div.stButton > button[kind="primary"],
-        div.stFormSubmitButton > button[kind="primary"],
+        div.stButton button[kind="primary"],
+        div.stFormSubmitButton button[kind="primary"],
         div[data-testid="stFormSubmitButton"] button,
-        div.stDownloadButton > button[kind="primary"] {{
+        div.stDownloadButton button[kind="primary"] {{
             background-color: {btn_pri_bg} !important;
             color: {btn_pri_fg} !important;
             border: 1px solid {btn_pri_bg} !important;
@@ -648,17 +648,17 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             font-size: 0.92rem !important;
             box-shadow: none !important;
         }}
-        div.stButton > button[kind="primary"] *,
-        div.stFormSubmitButton > button[kind="primary"] *,
+        div.stButton button[kind="primary"] *,
+        div.stFormSubmitButton button[kind="primary"] *,
         div[data-testid="stFormSubmitButton"] button *,
-        div.stDownloadButton > button[kind="primary"] * {{
+        div.stDownloadButton button[kind="primary"] * {{
             color: {btn_pri_fg} !important;
         }}
-        div.stButton > button[kind="primary"]:hover {{ background-color: {btn_pri_hover} !important; }}
+        div.stButton button[kind="primary"]:hover {{ background-color: {btn_pri_hover} !important; }}
 
-        div.stButton > button[kind="secondary"],
-        div.stDownloadButton > button[kind="secondary"],
-        div.stFormSubmitButton > button[kind="secondary"] {{
+        div.stButton button[kind="secondary"],
+        div.stDownloadButton button[kind="secondary"],
+        div.stFormSubmitButton button[kind="secondary"] {{
             background-color: {btn_sec_bg} !important;
             color: {btn_sec_fg} !important;
             border: 1px solid {border_strong} !important;
@@ -668,12 +668,12 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             font-size: 0.9rem !important;
             box-shadow: none !important;
         }}
-        div.stButton > button[kind="secondary"] *,
-        div.stDownloadButton > button[kind="secondary"] * {{
+        div.stButton button[kind="secondary"] *,
+        div.stDownloadButton button[kind="secondary"] * {{
             color: {btn_sec_fg} !important;
         }}
-        div.stButton > button[kind="secondary"]:hover,
-        div.stDownloadButton > button[kind="secondary"]:hover {{ background-color: {btn_sec_hover} !important; }}
+        div.stButton button[kind="secondary"]:hover,
+        div.stDownloadButton button[kind="secondary"]:hover {{ background-color: {btn_sec_hover} !important; }}
 
         /* ===== Thanh tab chính: dạng thanh phân đoạn (segmented) ===== */
         div[data-testid="stTabs"] div[role="tablist"] {{
@@ -928,19 +928,19 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         }}
         .flashcard-minimal {{ transition: transform .35s var(--am-spring), border-color .2s var(--am-ease), box-shadow .25s var(--am-ease); }}
 
-        div.stButton > button, div.stDownloadButton > button, div.stFormSubmitButton > button {{
+        div.stButton button, div.stDownloadButton button, div.stFormSubmitButton button {{
             border-radius: 10px !important;
             transition: transform .15s var(--am-spring), background-color .15s var(--am-ease),
                         border-color .15s var(--am-ease), box-shadow .25s var(--am-ease) !important;
         }}
-        div.stButton > button:hover, div.stDownloadButton > button:hover, div.stFormSubmitButton > button:hover {{
+        div.stButton button:hover, div.stDownloadButton button:hover, div.stFormSubmitButton button:hover {{
             transform: translateY(-1px);
             border-color: {accent} !important;
         }}
-        div.stButton > button:active, div.stDownloadButton > button:active, div.stFormSubmitButton > button:active {{
+        div.stButton button:active, div.stDownloadButton button:active, div.stFormSubmitButton button:active {{
             transform: scale(.97);
         }}
-        div.stButton > button[kind="primary"]:hover, div.stFormSubmitButton > button[kind="primary"]:hover {{
+        div.stButton button[kind="primary"]:hover, div.stFormSubmitButton button[kind="primary"]:hover {{
             box-shadow: 0 8px 20px -10px {accent};
         }}
 
@@ -1087,7 +1087,7 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
         .am-quick-label {{ font-size: 0.82rem; color: {text_sub}; margin: 6px 0 2px 0; }}
 
         @media (max-width: 768px) {{
-            div.stButton > button, div.stDownloadButton > button, div.stFormSubmitButton > button {{
+            div.stButton button, div.stDownloadButton button, div.stFormSubmitButton button {{
                 min-height: 46px !important;
             }}
             textarea, input[type="text"], input[type="password"] {{ font-size: 16px !important; }}

@@ -220,7 +220,12 @@ def render_quick_result(res: Dict[str, Any], meta_badge: str, is_dark: bool = Fa
             render_tts_audio(audio)
     with c_deep:
         request = st.session_state.get("quick_last_request")
-        if request and st.button("Phân tích sâu →", key="quick_to_study_btn", use_container_width=True):
+        if request and st.button(
+            "Phân tích sâu →",
+            key="quick_to_study_btn",
+            use_container_width=True,
+            help="Chép văn bản sang tab «Dịch & Học» để xem ngữ pháp và từ vựng mới",
+        ):
             st.session_state["pending_input_text"] = request[0]
             st.toast("Đã chép sang tab «Dịch & Học». Mở tab đó rồi bấm «Dịch & Phân tích».")
 
@@ -280,8 +285,10 @@ def render_quick_tab(api_key: str, is_dark: bool = False) -> None:
                 format_func=lambda d: DIRECTION_SHORT_LABELS.get(d, d),
             )
         with dir_c2:
-            # Không dùng `help=`: nút có tooltip bị mất style ở nền tối
-            st.button("⇄", key="quick_swap_dir", use_container_width=True, on_click=_swap_quick_direction)
+            st.button(
+                "⇄", key="quick_swap_dir", use_container_width=True,
+                help="Đổi chiều dịch Nga ⇄ Việt", on_click=_swap_quick_direction,
+            )
 
         render_html('<div class="am-step"><span class="am-step-no">02</span>Nội dung cần dịch</div>')
         source_text = st.text_area(

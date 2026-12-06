@@ -786,7 +786,8 @@ def main() -> None:
                                 learner_profile,
                             )
                             if using_demo_key:
-                                if not consume_demo_quota():
+                                # Trúng cache = không gọi Gemini nên không tốn lượt dùng thử chung
+                                if model_used != "Cache" and not consume_demo_quota():
                                     st.warning("Chưa lưu được lượt dùng thử.")
                                 meta_badge = f"{model_used} (Dùng thử {get_remaining_demo_quota()}/{DAILY_DEMO_LIMIT}) · {elapsed:.2f}s"
                             else:

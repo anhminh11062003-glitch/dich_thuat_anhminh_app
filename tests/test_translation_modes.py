@@ -25,8 +25,11 @@ def local_db(monkeypatch, tmp_path):
     monkeypatch.setattr(services, "SUPABASE_KEY", "")
 
 
-def stub_gemini(monkeypatch, reply):
-    """Thay call_gemini_fast_rest; trả về danh sách các (prompt, timeout) đã gửi."""
+def stub_gemini(monkeypatch, reply, *, plain_session=True):
+    """Thay call_gemini_fast_rest; trả về danh sách các (prompt, timeout) đã gửi.
+
+    `plain_session=True` còn thay st.session_state bằng dict thường (cho test hàm thuần);
+    test chạy AppTest phải đặt False để không làm hỏng session của AppTest."""
     sent = []
 
     def fake_rest(api_key, prompt_text, temperature=0.1, timeout_sec=22):
@@ -35,7 +38,8 @@ def stub_gemini(monkeypatch, reply):
         return (json.dumps(payload), None, "gemini-test") if payload is not None else (None, "Lỗi mạng: hết giờ", "")
 
     monkeypatch.setattr(services, "call_gemini_fast_rest", fake_rest)
-    monkeypatch.setattr(services.st, "session_state", {})
+    if plain_session:
+        monkeypatch.setattr(services.st, "session_state", {})
     return sent
 
 
@@ -127,7 +131,7 @@ def test_study_prompt_includes_learner_profile_only_when_given(monkeypatch):
 
 
 def test_study_cache_is_keyed_by_profile(monkeypatch):
-    sent = stub_gemini(monkeypatch, {"main_translation": "Xin chào"})
+    sent = stub_gemini(monkeypatch, {"main_translation": "Xin chào", "en_version": "Hello"})
     a1, b2 = {"level": "A1"}, {"level": "B2"}
     services.call_gemini_smart_translate(KEY, "корпус", RU_TO_VI, learner_profile=a1)
     services.call_gemini_smart_translate(KEY, "корпус", RU_TO_VI, learner_profile=a1)
@@ -137,7 +141,7 @@ def test_study_cache_is_keyed_by_profile(monkeypatch):
 
 
 def test_study_cache_hit_returns_a_copy_that_is_safe_to_personalize(monkeypatch):
-    stub_gemini(monkeypatch, {"main_translation": "tàu", "vocabulary_table": [{"ru_accent": "кора́бль", "vi": "tàu"}]})
+    stub_gemini(monkeypatch, {"main_translation": "tàu", "en_version": "ship", "vocabulary_table": [{"ru_accent": "кора́бль", "vi": "tàu"}]})
     first, *_ = services.call_gemini_smart_translate(KEY, "корабль", RU_TO_VI, learner_profile={"level": "A2"})
     first["vocabulary_table"].clear()
     again, _, _, model = services.call_gemini_smart_translate(KEY, "корабль", RU_TO_VI, learner_profile={"level": "A2"})
@@ -313,3 +317,69 @@ def test_study_tab_shows_profile_editor_and_labels_free_result_as_basic(monkeypa
     assert at.session_state["last_meta_badge"].startswith("Dịch cơ bản")
     assert [h["mode"] for h in at.session_state["translation_history"]] == ["study"]
     assert any("Đang xem bản dịch cơ bản." in i.value for i in at.info)
+
+
+# --------------------------------------------------------------------------- Lỗi có sẵn đã sửa
+
+def test_incomplete_ai_result_is_not_cached_so_retry_calls_gemini_again(monkeypatch):
+    replies = iter([
+        {"main_translation": "Xin chào"},  # thiếu en_version → chưa đầy đủ
+        {"main_translation": "Xin chào", "en_version": "Hello"},
+    ])
+    sent = stub_gemini(monkeypatch, lambda _prompt: next(replies))
+
+    first, *_ = services.call_gemini_smart_translate(KEY, "Привет", RU_TO_VI)
+    assert first["translation_failures"] == {"en": (0, 0)}
+
+    retry, err, _, model = services.call_gemini_smart_translate(KEY, "Привет", RU_TO_VI)
+    assert err is None and model == "gemini-test" and len(sent) == 2  # gọi lại Gemini, không trả bản thiếu từ cache
+    assert not retry.get("translation_failures") and retry["en_version"] == "Hello"
+
+    again, _, _, model = services.call_gemini_smart_translate(KEY, "Привет", RU_TO_VI)
+    assert model == "Cache" and len(sent) == 2  # bản đầy đủ thì được cache như cũ
+
+
+def test_retry_button_recovers_when_gemini_first_omits_english(monkeypatch):
+    replies = iter([
+        {"main_translation": "Xin chào"},
+        {"main_translation": "Xin chào", "en_version": "Hello"},
+    ])
+    stub_gemini(monkeypatch, lambda _prompt: next(replies), plain_session=False)
+    monkeypatch.setattr(services, "discover_working_gemini_models", lambda key: (["gemini-test"], None))
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
+    at.session_state["saved_gemini_api_key"] = KEY
+    at.run()
+    at.text_area(key="input_text_area").set_value("Привет").run()
+    next(b for b in at.button if b.label == "Dịch & Phân tích").click().run()
+    assert not at.exception
+    assert any("Tiếng Anh chưa dịch xong" in w.value for w in at.warning)
+
+    at.button(key="retry_translation").click().run()
+    assert not at.exception
+    assert not any("chưa dịch xong" in w.value for w in at.warning)
+    assert at.session_state["last_translation_result"]["en_version"] == "Hello"
+
+
+def test_demo_quota_is_charged_only_for_real_gemini_calls_not_cache_hits(local_db, monkeypatch):
+    stub_gemini(monkeypatch, {"main_translation": "Xin chào", "en_version": "Hello"}, plain_session=False)
+    monkeypatch.setattr(services, "SHARED_DEMO_GEMINI_KEY", KEY)
+    monkeypatch.setattr(services, "DAILY_DEMO_LIMIT", 12)
+    assert services.db_create_user("learner", {"password_hash": "x", "token_version": 1})
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
+    at.session_state["auth_username"] = "learner"
+    at.run()
+    translate = lambda: next(b for b in at.button if b.label == "Dịch & Phân tích").click().run()
+    used = lambda: services.db_get_user("learner")["demo_usage"]["count"]
+
+    at.text_area(key="input_text_area").set_value("Привет").run()
+    translate()
+    assert not at.exception and used() == 1
+
+    translate()  # cùng văn bản, cùng cài đặt → trúng cache
+    assert not at.exception and used() == 1
+    assert at.session_state["last_meta_badge"].startswith("Cache (Dùng thử 11/12)")
+
+    at.text_area(key="input_text_area").set_value("Спасибо").run()
+    translate()  # văn bản mới → gọi Gemini thật
+    assert not at.exception and used() == 2

@@ -1766,9 +1766,11 @@ CHỈ TRẢ VỀ đúng 1 JSON hợp lệ:
             return None, "Gemini trả về JSON không có bản dịch.", elapsed, model_used
         if effective_dir != DIRECTION_OPTIONS[3] and not cleaned.get("en_version"):
             cleaned["translation_failures"] = {"en": (0, 0)}
-        ai_cache[cache_key] = cleaned
-        while len(ai_cache) > MAX_AI_CACHE_SIZE:
-            ai_cache.popitem(last=False)
+        # Kết quả chưa đầy đủ KHÔNG được cache: nếu không, «Thử dịch lại» sẽ nhận lại đúng bản thiếu thay vì gọi Gemini lần nữa.
+        if not cleaned.get("translation_failures"):
+            ai_cache[cache_key] = cleaned
+            while len(ai_cache) > MAX_AI_CACHE_SIZE:
+                ai_cache.popitem(last=False)
         return deepcopy(cleaned), None, elapsed, model_used
     except Exception as exc:
         return None, f"Lỗi đọc JSON từ Gemini: {exc}", elapsed, model_used
