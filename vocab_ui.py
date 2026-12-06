@@ -829,14 +829,27 @@ def _render_library(saved_list: List[Dict[str, Any]]) -> None:
 
     matched = search_vocab_items(pool, q_lib)
     have = {v.get("ru_accent") for v in saved_list}
-    st.caption(f"Tìm thấy {len(matched)} từ" + (" (hiển thị 30 từ đầu)" if len(matched) > 30 else ""))
-    if matched and lib_cat not in ("Tất cả", SLANG_CAT) and not lib_deck.startswith("Tất cả"):
-        if st.button(f"Thêm cả bộ ({len(matched)} từ) vào sổ", key="lib_add_deck", use_container_width=True):
-            cnt = add_vocab_items_to_notebook(matched)
+    per_page = 30
+    total_pages = max(1, (len(matched) + per_page - 1) // per_page)
+    sig = (lib_cat, lib_deck, q_lib.strip().lower())
+    if st.session_state.get("lib_sig") != sig:  # đổi bộ lọc/từ khóa thì quay về trang 1
+        st.session_state["lib_sig"] = sig
+        st.session_state["lib_page"] = 1
+    cur_page = max(1, min(int(st.session_state.get("lib_page", 1)), total_pages))
+    st.session_state["lib_page"] = cur_page
+    start_i = (cur_page - 1) * per_page
+    shown = matched[start_i:start_i + per_page]
+    st.caption(f"Tìm thấy {len(matched)} từ" + (
+        f" · hiển thị {start_i + 1}–{start_i + len(shown)}" if len(matched) > per_page else ""))
+    new_matches = [x for x in matched if x.get("ru_accent") not in have]
+    if new_matches and (q_lib.strip() or (lib_cat not in ("Tất cả", SLANG_CAT) and not lib_deck.startswith("Tất cả"))):
+        label = "Thêm cả bộ" if not q_lib.strip() else "Thêm tất cả kết quả"
+        if st.button(f"{label} ({len(new_matches)} từ chưa có) vào sổ", key="lib_add_all", use_container_width=True):
+            cnt = add_vocab_items_to_notebook(new_matches)
             if cnt is not None:
-                st.toast(f"Đã thêm {cnt} từ mới vào sổ." if cnt else "Cả bộ này đã có trong sổ.")
+                st.toast(f"Đã thêm {cnt} từ mới vào sổ." if cnt else "Tất cả đã có trong sổ.")
                 st.rerun()
-    for i, x in enumerate(matched[:30]):
+    for i, x in enumerate(shown):
         r1, r2 = st.columns([4, 1.1])
         with r1:
             pron = x.get("pronunciation") or ""
@@ -844,11 +857,24 @@ def _render_library(saved_list: List[Dict[str, Any]]) -> None:
             st.markdown(f"**{x.get('ru_accent','')}** — {x.get('vi','')}{sub}", unsafe_allow_html=True)
         with r2:
             added = x.get("ru_accent") in have
-            if st.button("Đã có" if added else "+ Thêm", key=f"lib_add_{i}", disabled=added, use_container_width=True):
+            if st.button("Đã có" if added else "+ Thêm", key=f"lib_add_{cur_page}_{i}", disabled=added, use_container_width=True):
                 count = add_vocab_items_to_notebook([x])
                 if count is not None:
                     st.toast("Đã thêm từ vào sổ." if count else "Từ này đã có trong sổ.")
                     st.rerun()
+
+    if total_pages > 1:
+        pg1, pg2, pg3 = st.columns([1.2, 1.4, 1.2])
+        with pg1:
+            if st.button("← Trang trước", key="lib_prev_page", disabled=cur_page <= 1, use_container_width=True):
+                st.session_state["lib_page"] = cur_page - 1
+                st.rerun()
+        with pg2:
+            st.markdown(f"<div style='text-align:center;padding-top:6px;font-size:0.88rem;'>Trang {cur_page} / {total_pages}</div>", unsafe_allow_html=True)
+        with pg3:
+            if st.button("Trang sau →", key="lib_next_page", disabled=cur_page >= total_pages, use_container_width=True):
+                st.session_state["lib_page"] = cur_page + 1
+                st.rerun()
 
 
 def render_vocab_and_practice_tab() -> None:
