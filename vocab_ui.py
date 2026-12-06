@@ -714,7 +714,8 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
                 " Ví dụ: " + ", ".join(x["ru_accent"] for x in parsed_bulk[:3]) if parsed_bulk else
                 " Kiểm tra lại định dạng (mỗi dòng: tiếng Nga — tiếng Việt)."))
         if st.button("Nhập danh sách vào sổ", key="bulk_import", disabled=not parsed_bulk, use_container_width=True):
-            cnt = add_vocab_items_to_notebook(parsed_bulk)
+            with st.spinner(f"Đang lưu {len(parsed_bulk)} từ vào sổ..."):
+                cnt = add_vocab_items_to_notebook(parsed_bulk)
             if cnt is not None:
                 st.session_state["bulk_import_msg"] = f"Đã thêm {cnt} từ mới" + (
                     f", bỏ qua {len(parsed_bulk) - cnt} từ đã có." if cnt < len(parsed_bulk) else ".")
@@ -783,7 +784,8 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
         with d1:
             if st.button(f"Xóa các từ đã chọn ({len(sel_words)})", key="del_selected",
                          disabled=not sel_words, use_container_width=True):
-                n = remove_notebook_items(sel_words)
+                with st.spinner("Đang xóa..."):
+                    n = remove_notebook_items(sel_words)
                 if n is not None:
                     for w in sel_words:
                         st.session_state.pop(f"sel_v_{w}", None)
@@ -794,7 +796,8 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
             confirm = st.checkbox(f"Xác nhận xóa {len(filtered_my)} từ {scope}", key="del_all_confirm")
             if st.button(f"Xóa {len(filtered_my)} từ {scope}", key="del_filtered",
                          disabled=not (confirm and filtered_my), use_container_width=True):
-                n = remove_notebook_items([v["ru_accent"] for _, v in filtered_my])
+                with st.spinner(f"Đang xóa {len(filtered_my)} từ..."):
+                    n = remove_notebook_items([v["ru_accent"] for _, v in filtered_my])
                 if n is not None:
                     for _, fv in filtered_my:
                         st.session_state.pop(f"sel_v_{fv['ru_accent']}", None)

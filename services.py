@@ -397,7 +397,9 @@ def _supabase_json(path: str, data: Optional[Dict[str, Any]] = None) -> Any:
     request = urllib.request.Request(
         f"{SUPABASE_URL}/rest/v1/{path}", data=body, headers=_supabase_headers()
     )
-    with urllib.request.urlopen(request, timeout=8) as response:
+    # Hồ sơ có thể nặng hàng trăm KB (lịch sử dịch + sổ từ): nới thời gian chờ theo kích thước dữ liệu.
+    timeout = min(30.0, 10.0 + (len(body) if body else 0) / 20000)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
 
 
@@ -480,7 +482,7 @@ def _mutate_cloud_account_legacy(
     request = urllib.request.Request(
         f"{SUPABASE_URL}/rest/v1/am_users?on_conflict=username", data=body, headers=headers, method="POST"
     )
-    with urllib.request.urlopen(request, timeout=8):
+    with urllib.request.urlopen(request, timeout=min(30.0, 10.0 + len(body) / 20000)):
         pass
     return payload
 
