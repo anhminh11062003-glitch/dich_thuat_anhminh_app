@@ -53,3 +53,36 @@ def test_bulk_import_and_clear_do_not_raise_widget_error():
     next(b for b in at.button if b.key == "bulk_import").click().run()
     assert not at.exception
     assert at.text_area(key="bulk_text").value == ""
+
+
+def _tagged_notebook():
+    items = []
+    for i in range(5):
+        items.append({"ru_accent": f"слово{i}", "vi": f"nghĩa {i}", "en": "", "tag": "Lab 1",
+                      "level": 0, "next_review": date.today().isoformat(), "mastered": False})
+    items.append({"ru_accent": "другое", "vi": "khác", "en": "", "tag": "Bài 2",
+                  "level": 0, "next_review": date.today().isoformat(), "mastered": False})
+    return items
+
+
+def test_tags_count_as_topics_and_words_in_library_stats():
+    at = _run(_tagged_notebook())
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "6 từ riêng · 2 nhãn" in text
+
+
+def test_tag_card_opens_flashcards_and_quiz_for_that_tag():
+    at = _run(_tagged_notebook())
+    at.session_state["vocab_mode_pills"] = "Thư viện & sổ"
+    at.run()
+    assert not at.exception
+    next(b for b in at.button if b.key == "tag_study_Lab 1").click().run()
+    assert not at.exception
+    assert at.session_state["selected_fc_deck"] == "Nhãn: Lab 1"
+    at.session_state["vocab_mode_pills"] = "Thư viện & sổ"
+    at.run()
+    next(b for b in at.button if b.key == "tag_quiz_Lab 1").click().run()
+    assert not at.exception
+    assert at.session_state["quiz_deck"] == "Nhãn: Lab 1"
+    assert at.session_state["current_quiz"] is not None
