@@ -39,14 +39,13 @@ from services import (
     _get_browser_cookie,
     _generate_quiz_question,
     add_vocab_items_to_notebook,
-    apply_vocab_review_rating,
     create_admin_token,
     compute_study_streak,
     create_session_token,
     export_vocab_to_anki_csv,
     generate_tts_audio,
     is_vocab_due_today,
-    sync_current_account_to_db,
+    save_account_fields,
     verify_admin_token,
 )
 
@@ -258,7 +257,7 @@ def save_remembered_admin(cookie_manager: Any = None) -> None:
     except Exception:
         pass
     if st.session_state.get("auth_username"):
-        sync_current_account_to_db()
+        save_account_fields(is_author_admin=bool(st.session_state.get("is_author_admin")))
     safe_atok = json.dumps(atok)
     components.html(
         f"""
@@ -291,7 +290,7 @@ def clear_remembered_admin(cookie_manager: Any = None) -> None:
     except Exception:
         pass
     if st.session_state.get("auth_username"):
-        sync_current_account_to_db()
+        save_account_fields(is_author_admin=bool(st.session_state.get("is_author_admin")))
     components.html(
         """
         <script>
@@ -1186,6 +1185,15 @@ def render_russian_knowledge_hub() -> None:
 
 
 def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: bool = False) -> None:
+    failures = res.get("translation_failures") or {}
+    labels = {"ru": "Tiếng Nga", "vi": "Tiếng Việt", "en": "Tiếng Anh"}
+    for lang, (failed, total) in failures.items():
+        label = labels[lang]
+        detail = f" ({failed}/{total} đoạn)" if total else ""
+        st.warning(f"{label} chưa dịch xong{detail}.")
+    if not res.get("translation_complete", True):
+        return
+
     kind_labels = {"word": "Tra từ", "sentence": "Phân tích câu", "paragraph": "Dịch đoạn văn"}
     kind_text = kind_labels.get(res.get("input_kind", ""), "Bản dịch")
     eff_dir = res.get("effective_dir", "")
@@ -1250,7 +1258,8 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
                             }
                         ]
                     )
-                    st.toast("Đã lưu từ này vào sổ ôn tập." if added_cnt else "Từ này đã có trong sổ ôn tập.")
+                    if added_cnt is not None:
+                        st.toast("Đã lưu từ này vào sổ ôn tập." if added_cnt else "Từ này đã có trong sổ ôn tập.")
                 else:
                     st.warning("Chưa đủ dữ liệu tiếng Nga/tiếng Việt để lưu từ này.")
     cases_table = morph.get("cases_table") or []
@@ -1389,7 +1398,8 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
             )
             if st.button("Lưu từ vựng vào sổ ôn tập", key="btn_save_vocab"):
                 added = add_vocab_items_to_notebook(vocab_table)
-                st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ này đã có trong sổ.")
+                if added is not None:
+                    st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ này đã có trong sổ.")
 
         if synonyms or antonyms:
             sa_c1, sa_c2 = st.columns(2)
@@ -1407,13 +1417,13 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
         e1, e2, e3 = st.columns(3)
         with e1:
             st.caption("Tiếng Nga")
-            st.write(res.get("ru_version") or "—")
+            st.write(res.get("ru_version") or ("Chưa dịch xong" if "ru" in failures else "—"))
         with e2:
             st.caption("Tiếng Việt")
-            st.write(res.get("vi_version") or "—")
+            st.write(res.get("vi_version") or ("Chưa dịch xong" if "vi" in failures else "—"))
         with e3:
             st.caption("Tiếng Anh")
-            st.write(res.get("en_version") or "—")
+            st.write(res.get("en_version") or ("Chưa dịch xong" if "en" in failures else "—"))
     sections: List[Tuple[str, Any]] = []
     if cases_table or verb_conj or usage_note or sent_grammar or slang_list:
         sections.append(("Ngữ pháp", _sec_grammar))
