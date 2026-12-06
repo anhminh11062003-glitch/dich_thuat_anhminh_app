@@ -165,13 +165,8 @@ def _render_stats(saved_list: List[Dict[str, Any]], due_cnt: int) -> None:
             st.bar_chart({d[5:]: int(study_log.get(d, 0) or 0) for d in last7})
 
 
-def _render_welcome(saved_list: List[Dict[str, Any]]) -> None:
-    study_log = st.session_state.get("study_log") or {}
-    if saved_list or study_log or st.session_state.get("vocab_welcome_dismissed"):
-        return
-    starter = _first_starter_deck()
-    render_html(
-        f"""
+def _guide_steps_html() -> str:
+    return """
         <div class="welcome-card">
             <div class="welcome-title">Mới bắt đầu? Làm theo 3 bước này</div>
             <div class="welcome-steps">
@@ -181,7 +176,31 @@ def _render_welcome(saved_list: List[Dict[str, Any]]) -> None:
             </div>
         </div>
         """
-    )
+
+
+def _render_guide_expander() -> None:
+    """Hướng dẫn luôn mở lại được (kể cả khi sổ đã có từ hoặc đã bấm «Ẩn hướng dẫn»)."""
+    with st.expander("Hướng dẫn cách dùng tab Từ vựng"):
+        render_html(_guide_steps_html())
+        days = ", ".join(str(d) for d in REVIEW_INTERVAL_DAYS)
+        st.markdown(
+            "**Ba chế độ ở dòng viên thuốc phía dưới:**\n"
+            "- **Học thẻ**: xem từ, bấm *Lật thẻ*, rồi chấm *Chưa nhớ / Hơi nhớ / Đã thuộc*. "
+            "Từ chưa nhớ sẽ quay lại ngay hôm nay.\n"
+            "- **Trắc nghiệm**: kiểm tra nhanh bằng 4 đáp án, chọn bộ từ muốn thi.\n"
+            "- **Thư viện & sổ**: tìm từ trong cả kho, thêm vào sổ của bạn, xuất file CSV.\n\n"
+            "**Đổi chủ đề:** mở ô *Đổi chủ đề / bộ từ* ở phía dưới, chọn nhóm rồi bấm *Học bộ này*.\n\n"
+            f"**Lịch ôn:** khoảng cách giữa các lần ôn dài dần: sau {days} ngày."
+        )
+
+
+def _render_welcome(saved_list: List[Dict[str, Any]]) -> None:
+    study_log = st.session_state.get("study_log") or {}
+    if saved_list or study_log or st.session_state.get("vocab_welcome_dismissed"):
+        _render_guide_expander()
+        return
+    starter = _first_starter_deck()
+    render_html(_guide_steps_html())
     w1, w2 = st.columns([2, 1])
     with w1:
         st.button(f"Bắt đầu học: {_short(starter)}", type="primary", use_container_width=True,
