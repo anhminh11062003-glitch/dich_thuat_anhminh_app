@@ -5,6 +5,7 @@ Anh Minh Translate — Giao diện tab «Từ vựng & Ôn tập» (dành cho ng
 import csv
 import io
 import random
+from functools import lru_cache
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -58,6 +59,36 @@ def _slang_deck() -> List[Dict[str, Any]]:
         }
         for x in RUSSIAN_SLANG_DICT
     ]
+
+
+def _plain_key(text: Any) -> str:
+    return str(text or "").replace("\u0301", "").strip().lower()
+
+
+@lru_cache(maxsize=1)
+def _library_index() -> Dict[str, Dict[str, Any]]:
+    index: Dict[str, Dict[str, Any]] = {}
+    for items in ALL_VOCAB_DECKS.values():
+        for it in items:
+            index.setdefault(_plain_key(it.get("ru_accent")), it)
+    return index
+
+
+def enrich_from_library(item: Dict[str, Any]) -> Dict[str, Any]:
+    """Từ đã lưu trong sổ từ trước có thể thiếu bản dịch ví dụ / cấp độ → bổ sung từ kho (chỉ để hiển thị, không sửa dữ liệu đã lưu)."""
+    ref = _library_index().get(_plain_key(item.get("ru_accent")))
+    if not ref:
+        return item
+    out = dict(item)
+    if not (out.get("pronunciation") or out.get("pronunciation_hint")) and ref.get("pronunciation"):
+        out["pronunciation"] = ref["pronunciation"]
+    for field in ("en", "example", "cefr"):
+        if not out.get(field) and ref.get(field):
+            out[field] = ref[field]
+    same_example = _plain_key(out.get("example")) == _plain_key(ref.get("example"))
+    if not out.get("example_vi") and ref.get("example_vi") and same_example:
+        out["example_vi"] = ref["example_vi"]
+    return out
 
 
 def _category_of(deck_name: str) -> str:
@@ -264,7 +295,8 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
         return
 
     idx = st.session_state["flashcard_index"] % len(items)
-    card = items[idx]
+    raw_card = items[idx]
+    card = enrich_from_library(raw_card)
     in_note = next((v for v in saved_list if v.get("ru_accent") == card.get("ru_accent")), None)
     lvl = int((in_note or {}).get("level", 0) or 0)
     status = {0: "Chưa nhớ", 1: "Đang nhớ", 2: "Thuộc kỹ"}.get(lvl, "") if in_note else "Từ mới"
@@ -317,13 +349,13 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
         d1, d2 = preview_review_days(base, 1), preview_review_days(base, 2)
         with r1:
             st.button("Chưa nhớ · ôn lại hôm nay", key="rate_0", use_container_width=True,
-                      on_click=_rate_and_next, args=(card, 0, advance, len(items)))
+                      on_click=_rate_and_next, args=(raw_card, 0, advance, len(items)))
         with r2:
             st.button(f"Hơi nhớ · sau {d1 or 1} ngày", key="rate_1", use_container_width=True,
-                      on_click=_rate_and_next, args=(card, 1, advance, len(items)))
+                      on_click=_rate_and_next, args=(raw_card, 1, advance, len(items)))
         with r3:
             st.button(f"Đã thuộc · sau {d2 or 1} ngày", key="rate_2", type="primary", use_container_width=True,
-                      on_click=_rate_and_next, args=(card, 2, advance, len(items)))
+                      on_click=_rate_and_next, args=(raw_card, 2, advance, len(items)))
 
     if deck not in (DECK_DUE, DECK_ALL, DECK_SLANG):
         if st.button(f"Thêm cả bộ ({len(items)} từ) vào sổ ôn tập", key="btn_save_all_deck", use_container_width=True):
@@ -337,7 +369,7 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
             + f"</td><td>{esc(it.get('vi',''))}</td><td><i>{esc(it.get('example',''))}</i>"
             + (f"<br/><span style='font-size:0.8rem;opacity:0.8;'>{esc(it.get('example_vi',''))}</span>" if it.get("example_vi") else "")
             + "</td></tr>"
-            for it in items
+            for it in map(enrich_from_library, items)
         )
         render_html(
             f"""
