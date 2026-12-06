@@ -6,6 +6,7 @@ import csv
 import io
 import math
 import random
+from uuid import uuid4
 from functools import lru_cache
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
@@ -26,7 +27,7 @@ from services import (
     rate_vocab_card,
     record_study_activity,
     search_vocab_items,
-    sync_current_account_to_db,
+    update_notebook_item,
 )
 from sound_fx import sfx_wav
 from ui_components import esc, render_html
@@ -281,7 +282,8 @@ def _step(delta: int, n: int) -> None:
 
 
 def _rate_and_next(card: Dict[str, Any], rating: int, advance: bool, n: int) -> None:
-    rate_vocab_card(card, rating)
+    if not rate_vocab_card(card, rating):
+        return
     st.session_state["flashcard_show_back"] = False
     if advance:
         st.session_state["flashcard_index"] = (st.session_state["flashcard_index"] + 1) % max(1, n)
@@ -572,7 +574,11 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
             st.session_state["quiz_total"] += 1
             if opt == q["correct"]:
                 st.session_state["quiz_score"] += 1
-            record_study_activity()
+            attempt_id = q.setdefault("attempt_id", uuid4().hex)
+            day = datetime.now().strftime("%Y-%m-%d")
+            if not record_study_activity(attempt_id, day):
+                pending = st.session_state.setdefault("pending_quiz_activity", {})
+                pending[attempt_id] = day
             st.rerun()
 
     if q["answered"] is not None:
@@ -600,9 +606,10 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
             m_en = st.text_input("Tiếng Anh (tùy chọn)", placeholder="VD: stability")
             if st.form_submit_button("Thêm vào sổ", type="primary", use_container_width=True):
                 if m_ru.strip() and m_vi.strip():
-                    add_vocab_items_to_notebook([{"ru_accent": m_ru.strip(), "vi": m_vi.strip(), "en": m_en.strip()}])
-                    st.toast("Đã thêm và đồng bộ từ mới.")
-                    st.rerun()
+                    count = add_vocab_items_to_notebook([{"ru_accent": m_ru.strip(), "vi": m_vi.strip(), "en": m_en.strip()}])
+                    if count is not None:
+                        st.toast("Đã thêm từ vào sổ." if count else "Từ này đã có trong sổ.")
+                        st.rerun()
         csv_up = st.file_uploader("Nhập danh sách từ file CSV (cột: Tiếng Nga, Tiếng Việt)", type=["csv"])
         if csv_up is not None and st.button("Nhập từ CSV vào sổ", use_container_width=True):
             try:
@@ -613,8 +620,9 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
                     if len(row) >= 2 and not (r_idx == 0 and "tieng_nga" in row[0].lower()):
                         new_items.append({"ru_accent": row[0].strip(), "vi": row[1].strip(), "en": row[2].strip() if len(row) > 2 else ""})
                 cnt = add_vocab_items_to_notebook(new_items)
-                st.toast(f"Đã nhập {cnt} từ mới từ CSV.")
-                st.rerun()
+                if cnt is not None:
+                    st.toast(f"Đã nhập {cnt} từ mới từ CSV.")
+                    st.rerun()
             except Exception as exc:
                 st.error(f"Lỗi đọc CSV: {exc}")
 
@@ -655,19 +663,12 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
             st.markdown(f"**{v['ru_accent']}** — {v['vi']}")
         with rc2:
             if st.button("Đã thuộc" if v.get("mastered") else "Chưa thuộc", key=f"tog_v_{orig_i}", use_container_width=True):
-                saved_list[orig_i]["mastered"] = not v.get("mastered", False)
-                saved_list[orig_i]["level"] = 2 if saved_list[orig_i]["mastered"] else 0
-                saved_list[orig_i]["next_review"] = (
-                    (datetime.now() + timedelta(days=REVIEW_INTERVAL_DAYS[1])).strftime("%Y-%m-%d")
-                    if saved_list[orig_i]["mastered"] else datetime.now().strftime("%Y-%m-%d")
-                )
-                sync_current_account_to_db()
-                st.rerun()
+                if update_notebook_item(v["ru_accent"], mastered=not v.get("mastered", False)):
+                    st.rerun()
         with rc3:
             if st.button("×", key=f"del_v_{orig_i}", use_container_width=True):
-                saved_list.pop(orig_i)
-                sync_current_account_to_db()
-                st.rerun()
+                if update_notebook_item(v["ru_accent"]):
+                    st.rerun()
 
     if total_pages > 1:
         pg1, pg2, pg3 = st.columns([1.2, 1.4, 1.2])
@@ -714,8 +715,9 @@ def _render_library(saved_list: List[Dict[str, Any]]) -> None:
     if matched and lib_cat not in ("Tất cả", SLANG_CAT) and not lib_deck.startswith("Tất cả"):
         if st.button(f"Thêm cả bộ ({len(matched)} từ) vào sổ", key="lib_add_deck", use_container_width=True):
             cnt = add_vocab_items_to_notebook(matched)
-            st.toast(f"Đã thêm {cnt} từ mới vào sổ." if cnt else "Cả bộ này đã có trong sổ.")
-            st.rerun()
+            if cnt is not None:
+                st.toast(f"Đã thêm {cnt} từ mới vào sổ." if cnt else "Cả bộ này đã có trong sổ.")
+                st.rerun()
     for i, x in enumerate(matched[:30]):
         r1, r2 = st.columns([4, 1.1])
         with r1:
@@ -725,9 +727,10 @@ def _render_library(saved_list: List[Dict[str, Any]]) -> None:
         with r2:
             added = x.get("ru_accent") in have
             if st.button("Đã có" if added else "+ Thêm", key=f"lib_add_{i}", disabled=added, use_container_width=True):
-                add_vocab_items_to_notebook([x])
-                st.toast("Đã thêm từ vào sổ.")
-                st.rerun()
+                count = add_vocab_items_to_notebook([x])
+                if count is not None:
+                    st.toast("Đã thêm từ vào sổ." if count else "Từ này đã có trong sổ.")
+                    st.rerun()
 
 
 def render_vocab_and_practice_tab() -> None:
@@ -740,6 +743,20 @@ def render_vocab_and_practice_tab() -> None:
             '<div class="am-quick-label">Bạn có thể học ngay. Đăng nhập (mũi tên « » ở góc trên bên trái) để lưu tiến độ và đồng bộ mọi thiết bị.</div>',
             unsafe_allow_html=True,
         )
+
+    pending = st.session_state.get("pending_quiz_activity", {})
+    if pending:
+        st.warning(f"{len(pending)} lượt trắc nghiệm chưa được lưu.")
+        if st.button("Thử lưu lại lượt trắc nghiệm", key="retry_quiz_activity"):
+            saved = False
+            for attempt_id, day in list(pending.items()):
+                if record_study_activity(attempt_id, day):
+                    pending.pop(attempt_id)
+                    saved = True
+                else:
+                    break
+            if saved:
+                st.rerun()
 
     _render_welcome(saved_list)
     _render_today(due_cnt)

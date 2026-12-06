@@ -23,3 +23,10 @@ streamlit run app.py
 pip install -r requirements-dev.txt
 pytest -q
 ```
+
+## Cập nhật lưu trữ tài khoản
+
+- SQLite tự tạo bảng biên nhận thao tác khi ứng dụng khởi động chức năng lưu tài khoản. Sao lưu `anhminh_users.db` trước khi triển khai.
+- Với Supabase, sao lưu `am_users` và chạy [migration đồng bộ tài khoản](supabase/migrations/20261206000100_account_sync.sql) trên môi trường thử có cùng schema. Ứng dụng gọi RPC bằng `SUPABASE_KEY` phía máy chủ có quyền `service_role` (secret key hoặc khóa service-role cũ).
+- Khi cập nhật môi trường đang dùng, dừng các tiến trình phiên bản cũ trước khi phiên bản mới nhận yêu cầu ghi. Migration giữ lại payload của từng tài khoản. Nếu phiên bản cũ từng ghi vào SQLite trong lúc mất kết nối Supabase, đối chiếu bản sao SQLite với Supabase trước khi chuyển đổi để xử lý các thay đổi chưa lên cloud. Nếu cần quay về phiên bản cũ, tạm dừng ghi cho đến khi đã kiểm tra dữ liệu phát sinh sau nâng cấp.
+- Khi có cấu hình Supabase, Supabase xác nhận các lần lưu. Nếu dịch vụ tạm gián đoạn, ứng dụng báo lỗi lưu. Lượt trắc nghiệm chưa lưu có thể thử lại trong phiên đang mở. Với cài đặt SQLite độc lập, ứng dụng lưu trực tiếp vào tệp SQLite.

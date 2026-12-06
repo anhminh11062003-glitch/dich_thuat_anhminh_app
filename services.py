@@ -4,6 +4,8 @@ Tác giả: Mai Văn Minh — Sinh viên năm 4, Chuyên ngành Đóng tàu, С�
 """
 
 from collections import OrderedDict
+from contextlib import closing
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import base64
@@ -21,7 +23,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -143,11 +145,15 @@ def get_remaining_demo_quota() -> int:
     return max(0, DAILY_DEMO_LIMIT - int(usage.get("count", 0)))
 
 
-def consume_demo_quota() -> None:
-    usage = get_demo_usage_today()
-    usage["count"] = int(usage.get("count", 0)) + 1
-    st.session_state["demo_usage"] = usage
-    sync_current_account_to_db()
+def consume_demo_quota() -> bool:
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    def increment(payload):
+        usage = payload.get("demo_usage") or {}
+        count = int(usage.get("count", 0)) if usage.get("date") == today else 0
+        payload["demo_usage"] = {"date": today, "count": count + 1}
+
+    return save_learning_change(increment)
 
 
 def _normalize_username(raw: str) -> str:
@@ -352,9 +358,9 @@ def _is_cloud_sync_enabled() -> bool:
 
 
 @st.cache_resource
-def _init_sqlite_db() -> bool:
+def _init_sqlite_db(path) -> bool:
     try:
-        with sqlite3.connect(SQLITE_DB_PATH) as conn:
+        with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute(
                 """
@@ -365,107 +371,180 @@ def _init_sqlite_db() -> bool:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS am_account_operations (
+                    username TEXT NOT NULL,
+                    operation_id TEXT NOT NULL,
+                    PRIMARY KEY (username, operation_id)
+                )
+                """
+            )
             conn.commit()
         return True
     except Exception:
         return False
 
 
-def _supabase_headers(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+def _supabase_headers() -> Dict[str, str]:
     h = {
         "apikey": SUPABASE_KEY,
         "Content-Type": "application/json",
     }
     if SUPABASE_KEY.startswith("eyJ"):
         h["Authorization"] = f"Bearer {SUPABASE_KEY}"
-    if extra:
-        h.update(extra)
     return h
+
+
+def _supabase_json(path: str, data: Optional[Dict[str, Any]] = None) -> Any:
+    body = None if data is None else json.dumps(data, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        f"{SUPABASE_URL}/rest/v1/{path}", data=body, headers=_supabase_headers()
+    )
+    with urllib.request.urlopen(request, timeout=8) as response:
+        return json.load(response)
+
+
+def _read_cloud_account(username: str, select: str) -> Optional[Dict[str, Any]]:
+    rows = _supabase_json(f"am_users?username=eq.{urllib.parse.quote(username)}&select={select}")
+    if not rows:
+        return None
+    row = rows[0]
+    if isinstance(row["payload"], str):
+        row["payload"] = json.loads(row["payload"])
+    return row
 
 
 def db_get_user(username: str) -> Optional[Dict[str, Any]]:
     uname = _normalize_username(username)
     if not uname:
         return None
-
-    # 1. Ưu tiên đọc từ Supabase Cloud (đồng bộ đa thiết bị)
     if _is_cloud_sync_enabled():
         try:
-            url = f"{SUPABASE_URL}/rest/v1/am_users?username=eq.{urllib.parse.quote(uname)}&select=payload"
-            req = urllib.request.Request(url, headers=_supabase_headers(), method="GET")
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                rows = json.loads(resp.read().decode("utf-8"))
-                _set_supabase_error("")
-                if isinstance(rows, list) and rows:
-                    payload = rows[0].get("payload")
-                    if isinstance(payload, str):
-                        return json.loads(payload)
-                    if isinstance(payload, dict):
-                        return payload
+            row = _read_cloud_account(uname, "payload")
         except Exception as exc:
             _set_supabase_error(_format_supabase_error("db_get_user", exc))
+            return None
+        _set_supabase_error("")
+        return row["payload"] if row else None
 
-    # 2. Đọc từ SQLite cục bộ
-    _init_sqlite_db()
-    try:
-        with sqlite3.connect(SQLITE_DB_PATH) as conn:
-            row = conn.execute("SELECT payload FROM am_users WHERE username = ?", (uname,)).fetchone()
-            if row and row[0]:
-                return json.loads(row[0])
-    except Exception:
-        pass
+    if _init_sqlite_db(SQLITE_DB_PATH):
+        try:
+            with closing(sqlite3.connect(SQLITE_DB_PATH)) as conn:
+                row = conn.execute("SELECT payload FROM am_users WHERE username = ?", (uname,)).fetchone()
+                return json.loads(row[0]) if row else None
+        except (sqlite3.Error, ValueError):
+            logger.warning("Không đọc được hồ sơ SQLite", exc_info=True)
     return None
 
 
-def db_save_user(username: str, payload: Dict[str, Any]) -> bool:
+AccountChange = Callable[[Dict[str, Any]], Optional[bool]]
+
+
+def _prepare_account_change(payload: Dict[str, Any], change: AccountChange) -> bool:
+    if change(payload) is False:
+        return False
+    if payload.get("api_key"):
+        payload["api_key"] = encrypt_api_key(str(payload["api_key"]))
+    payload["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return True
+
+
+def _mutate_cloud_account(
+    uname: str, change: AccountChange, operation_id: str, create: bool
+) -> Optional[Dict[str, Any]]:
+    for attempt in range(4):
+        try:
+            row = _read_cloud_account(uname, "payload,sync_revision")
+            if row is None and not create:
+                return None
+            payload = deepcopy(row["payload"]) if row else {}
+            # With an existing account, still ask the RPC about a create retry.
+            # It checks the operation receipt before rejecting a duplicate username.
+            if not (create and row) and not _prepare_account_change(payload, change):
+                # A replay may no longer satisfy the original precondition.
+                # Ask for the receipt, without an expected revision that could write.
+                revision = -1
+            else:
+                revision = row["sync_revision"] if row and not create else None
+            result = _supabase_json("rpc/am_commit_account", {
+                "p_username": uname,
+                "p_expected_revision": revision,
+                "p_operation_id": operation_id,
+                "p_payload": payload,
+            })
+        except (OSError, ValueError) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            if attempt == 3:
+                raise
+            time.sleep(compute_backoff_delay(attempt, base=0.15))
+            continue
+
+        if result == "saved":
+            return payload
+        if result == "applied":
+            return db_get_user(uname)
+        if result != "conflict" or revision in (None, -1):
+            return None
+    _set_supabase_error("Hồ sơ đang được cập nhật ở phiên khác. Hãy thử lưu lại.")
+    return None
+
+
+def db_mutate_user(
+    username: str, change: AccountChange, *, operation_id: Optional[str] = None, create: bool = False
+) -> Optional[Dict[str, Any]]:
+    """Áp dụng thay đổi trên hồ sơ mới nhất và lưu biên nhận thao tác cùng giao dịch."""
     uname = _normalize_username(username)
     if not uname:
-        return False
+        return None
+    operation_id = operation_id or secrets.token_hex(16)
 
-    now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    payload_to_save = dict(payload)
-    payload_to_save["updated_at"] = now_iso
-    if payload_to_save.get("api_key"):
-        payload_to_save["api_key"] = encrypt_api_key(str(payload_to_save["api_key"]))
-    payload_str = json.dumps(payload_to_save, ensure_ascii=False)
-
-    # 1. Luôn lưu SQLite cục bộ trước (nhanh, an toàn)
-    _init_sqlite_db()
-    local_ok = False
-    try:
-        with sqlite3.connect(SQLITE_DB_PATH) as conn:
-            conn.execute(
-                "INSERT INTO am_users (username, payload, updated_at) VALUES (?, ?, ?) "
-                "ON CONFLICT(username) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
-                (uname, payload_str, now_iso),
-            )
-            conn.commit()
-            local_ok = True
-    except Exception:
-        pass
-
-    # 2. Đồng bộ lên Supabase Cloud (nếu đã cấu hình Secrets)
-    cloud_ok = False
     if _is_cloud_sync_enabled():
+        _set_supabase_error("")
         try:
-            url = f"{SUPABASE_URL}/rest/v1/am_users?on_conflict=username"
-            body = json.dumps({"username": uname, "payload": payload_to_save, "updated_at": now_iso}, ensure_ascii=False).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=body,
-                headers=_supabase_headers({"Prefer": "resolution=merge-duplicates,return=minimal"}),
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                if resp.status in (200, 201, 204):
-                    cloud_ok = True
-                    _set_supabase_error("")
-                else:
-                    _set_supabase_error(f"Supabase (db_save_user) HTTP {resp.status}")
-        except Exception as exc:
-            _set_supabase_error(_format_supabase_error("db_save_user", exc))
+            return _mutate_cloud_account(uname, change, operation_id, create)
+        except (OSError, ValueError, KeyError) as exc:
+            _set_supabase_error(_format_supabase_error("am_commit_account", exc))
+            return None
 
-    return cloud_ok or local_ok
+    if _init_sqlite_db(SQLITE_DB_PATH):
+        try:
+            with closing(sqlite3.connect(SQLITE_DB_PATH)) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT payload FROM am_users WHERE username = ?", (uname,)).fetchone()
+                payload = json.loads(row[0]) if row else {}
+                applied = conn.execute(
+                    "SELECT 1 FROM am_account_operations WHERE username = ? AND operation_id = ?",
+                    (uname, operation_id),
+                ).fetchone()
+                if applied and row:
+                    return payload
+                if (create and row) or (not create and not row):
+                    return None
+                if not _prepare_account_change(payload, change):
+                    return None
+                conn.execute(
+                    "INSERT INTO am_users (username, payload, updated_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(username) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
+                    (uname, json.dumps(payload, ensure_ascii=False), payload["updated_at"]),
+                )
+                conn.execute(
+                    "INSERT INTO am_account_operations (username, operation_id) VALUES (?, ?)",
+                    (uname, operation_id),
+                )
+                return payload
+        except (sqlite3.Error, ValueError):
+            logger.warning("Không ghi được hồ sơ SQLite", exc_info=True)
+    return None
+
+
+def db_create_user(username: str, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    return db_mutate_user(username, lambda current: current.update(payload), create=True)
+
+
+def revoke_account_sessions(payload: Dict[str, Any]) -> None:
+    payload["token_version"] = int(payload.get("token_version", 1)) + 1
 
 
 def _extract_user_summary(uname: str, payload: Dict[str, Any], updated_at: str) -> Dict[str, str]:
@@ -508,10 +587,11 @@ def db_list_all_users() -> List[Dict[str, str]]:
                 return users
         except Exception as exc:
             _set_supabase_error(_format_supabase_error("db_list_all_users", exc))
+            return users
 
-    _init_sqlite_db()
+    _init_sqlite_db(SQLITE_DB_PATH)
     try:
-        with sqlite3.connect(SQLITE_DB_PATH) as conn:
+        with closing(sqlite3.connect(SQLITE_DB_PATH)) as conn:
             rows = conn.execute("SELECT username, payload, updated_at FROM am_users ORDER BY updated_at DESC LIMIT 200").fetchall()
             for uname, raw_p, upd in rows:
                 if not uname:
@@ -533,42 +613,50 @@ def export_users_to_csv(users: List[Dict[str, str]]) -> bytes:
     return ("\ufeff" + out.getvalue()).encode("utf-8")
 
 
-def sync_current_account_to_db() -> None:
-    """Lưu đồng bộ tức thì toàn bộ trạng thái tài khoản hiện tại mà không cần gọi db_get_user() thừa."""
-    uname = st.session_state.get("auth_username", "")
-    if not uname:
-        return
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    payload = {
-        "password_hash": st.session_state.get("auth_password_hash", ""),
-        "created_at": st.session_state.get("auth_created_at") or now_str,
-        "last_login_at": st.session_state.get("auth_last_login_at") or now_str,
-        "login_count": int(st.session_state.get("auth_login_count", 1)),
-        "token_version": int(st.session_state.get("auth_token_version", 1)),
-        "profile": {
-            "full_name": st.session_state.get("confirmed_user_name", ""),
-            "student_year": st.session_state.get("confirmed_user_year", "Sinh viên Năm 4"),
-            "university": st.session_state.get("confirmed_user_uni", ""),
-        },
-        "api_key": clean_api_key(st.session_state.get("saved_gemini_api_key", "")),
-        "theme_mode": st.session_state.get("theme_mode", "light"),
-        "is_author_admin": bool(st.session_state.get("is_author_admin", False)),
-        "demo_usage": get_demo_usage_today(),
-        "study_log": st.session_state.get("study_log", {}),
-        "vocab_notebook": st.session_state.get("saved_vocab_notebook", [])[:500],
-        "translation_history": st.session_state.get("translation_history", [])[:MAX_HISTORY_ITEMS],
-    }
-    db_save_user(uname, payload)
+def save_account_fields(**fields: Any) -> bool:
+    username = st.session_state.get("auth_username")
+    if username and db_mutate_user(username, lambda payload: payload.update(fields)) is None:
+        st.warning("Chưa lưu được cài đặt tài khoản. Hãy thử lại.")
+        return False
+    return True
+
+
+_LEARNING_FIELDS = (
+    ("vocab_notebook", "saved_vocab_notebook", list),
+    ("translation_history", "translation_history", list),
+    ("study_log", "study_log", dict),
+    ("demo_usage", "demo_usage", dict),
+)
+
+
+def save_learning_change(change: AccountChange, *, operation_id: Optional[str] = None) -> bool:
+    username = st.session_state.get("auth_username")
+    if username:
+        payload = db_mutate_user(username, change, operation_id=operation_id)
+        if payload is None:
+            return False
+    else:
+        payload = {field: deepcopy(st.session_state.get(state, kind())) for field, state, kind in _LEARNING_FIELDS}
+        if change(payload) is False:
+            return False
+
+    for field, state, kind in _LEARNING_FIELDS:
+        value = payload.get(field)
+        st.session_state[state] = value if isinstance(value, kind) else kind()
+    return True
+
+
+def save_translation_history(entry: Dict[str, Any]) -> bool:
+    def append(payload):
+        history = payload.get("translation_history") or []
+        payload["translation_history"] = [entry, *history][:MAX_HISTORY_ITEMS]
+
+    return save_learning_change(append)
 
 
 def apply_user_payload_to_session(username: str, payload: Dict[str, Any]) -> None:
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     tv = int(payload.get("token_version", 1))
     st.session_state["auth_username"] = username
-    st.session_state["auth_password_hash"] = payload.get("password_hash", "")
-    st.session_state["auth_created_at"] = str(payload.get("created_at") or now_str)
-    st.session_state["auth_last_login_at"] = str(payload.get("last_login_at") or now_str)
-    st.session_state["auth_login_count"] = int(payload.get("login_count", 1))
     st.session_state["auth_token_version"] = tv
     prof = payload.get("profile") or {}
     st.session_state["confirmed_user_name"] = prof.get("full_name", "")
@@ -880,33 +968,46 @@ def _get_lru_cache(name: str) -> OrderedDict:
     return st.session_state[name]
 
 
-def fast_free_translate(text: str, src: str, tgt: str) -> str:
-    cleaned = text.strip()
-    if not cleaned:
-        return ""
-    if src == tgt:
-        return cleaned
+class FreeTranslation(NamedTuple):
+    text: str
+    failed_chunks: int = 0
+    total_chunks: int = 0
 
+
+def _free_translations(requests: Dict[str, Tuple[str, str]]) -> Dict[str, FreeTranslation]:
+    results = {}
+    pending = {}
     cache = _get_lru_cache("translation_mem_cache")
-    cache_key = f"{src}::{tgt}::{hashlib.sha256(cleaned.encode('utf-8')).hexdigest()}"
-    if cache_key in cache:
-        cache.move_to_end(cache_key)
-        return cache[cache_key]
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        for target, (text, source) in requests.items():
+            text = text.strip()
+            if not text or source == target:
+                results[target] = FreeTranslation(text)
+                continue
+            key = (source, target, hashlib.sha256(text.encode("utf-8")).hexdigest())
+            if key in cache:
+                cache.move_to_end(key)
+                results[target] = FreeTranslation(cache[key])
+                continue
+            chunks = chunk_text_smart(text, max_chars=1100)
+            pending[target] = key, [executor.submit(_try_multi_endpoint_translate, part, source, target) for part in chunks]
 
-    chunks = chunk_text_smart(cleaned, max_chars=1100)
-    if len(chunks) == 1:
-        translated = _try_multi_endpoint_translate(chunks[0], src, tgt)
-    else:
-        with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as ex:
-            results = list(ex.map(lambda c: _try_multi_endpoint_translate(c, src, tgt) or c, chunks))
-        translated = "\n".join(results) if any(results) else None
+        for target, (key, futures) in pending.items():
+            parts = [(future.result() or "").strip() for future in futures]
+            failed = parts.count("")
+            if failed:
+                results[target] = FreeTranslation("", failed, len(parts))
+                continue
+            translated = "\n".join(parts)
+            cache[key] = translated
+            results[target] = FreeTranslation(translated)
+    while len(cache) > MAX_MEM_CACHE_SIZE:
+        cache.popitem(last=False)
+    return results
 
-    if translated:
-        cache[cache_key] = translated
-        while len(cache) > MAX_MEM_CACHE_SIZE:
-            cache.popitem(last=False)
-        return translated
-    return "Máy chủ dịch miễn phí đang tạm bận. Vui lòng thử lại sau vài giây."
+
+def fast_free_translate(text: str, src: str, tgt: str) -> str:
+    return _free_translations({tgt: (text, src)})[tgt].text
 
 
 MAX_GEMINI_ATTEMPTS = 3
@@ -1271,8 +1372,14 @@ CHỈ TRẢ VỀ đúng 1 JSON hợp lệ:
     try:
         parsed = _parse_json_response(raw_text)
         cleaned = validate_and_clean_ai_result(parsed or {}, input_kind, effective_dir=effective_dir, source_text=source_text)
+        if effective_dir == DIRECTION_OPTIONS[3] and not all(
+            cleaned.get(field) for field in ("ru_version", "vi_version", "en_version")
+        ):
+            return None, "Gemini chưa trả đủ bản dịch để đối chiếu ba ngôn ngữ.", elapsed, model_used
         if not cleaned.get("main_translation"):
             return None, "Gemini trả về JSON không có bản dịch.", elapsed, model_used
+        if effective_dir != DIRECTION_OPTIONS[3] and not cleaned.get("en_version"):
+            cleaned["translation_failures"] = {"en": (0, 0)}
         ai_cache[cache_key] = cleaned
         while len(ai_cache) > MAX_AI_CACHE_SIZE:
             ai_cache.popitem(last=False)
@@ -1332,24 +1439,31 @@ def fallback_fast_translate(source_text: str, effective_dir: str) -> Dict[str, A
     for s_form, full_rep in slang_inflections.items():
         expanded_ru = re.sub(rf"\b{re.escape(s_form)}\b", full_rep, expanded_ru, flags=re.IGNORECASE)
 
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        if effective_dir == DIRECTION_OPTIONS[1]:  # Nga → Việt
-            f_vi = executor.submit(fast_free_translate, expanded_ru, "ru", "vi")
-            f_en = executor.submit(fast_free_translate, expanded_ru, "ru", "en")
-            vi_ver, en_ver, ru_ver = f_vi.result(), f_en.result(), source_text
-            main_trans = vi_ver
-        elif effective_dir == DIRECTION_OPTIONS[2]:  # Việt → Nga
-            f_ru = executor.submit(fast_free_translate, text_for_trans, "vi", "ru")
-            f_en = executor.submit(fast_free_translate, text_for_trans, "vi", "en")
-            ru_ver, en_ver, vi_ver = f_ru.result(), f_en.result(), source_text
-            main_trans = ru_ver
-        else:
-            has_cyr = bool(re.search(r"[а-яА-ЯёЁ]", text_for_trans))
-            src_g = "ru" if has_cyr else "auto"
-            f_vi = executor.submit(fast_free_translate, expanded_ru, src_g, "vi")
-            f_en = executor.submit(fast_free_translate, expanded_ru, src_g, "en")
-            ru_ver = source_text if has_cyr else executor.submit(fast_free_translate, text_for_trans, "auto", "ru").result()
-            vi_ver, en_ver = f_vi.result(), f_en.result()
+    if effective_dir == DIRECTION_OPTIONS[1]:
+        translations = _free_translations({"vi": (expanded_ru, "ru"), "en": (expanded_ru, "ru")})
+        translations["ru"] = FreeTranslation(source_text)
+        required = ("vi",)
+    elif effective_dir == DIRECTION_OPTIONS[2]:
+        translations = _free_translations({"ru": (text_for_trans, "vi"), "en": (text_for_trans, "vi")})
+        translations["vi"] = FreeTranslation(source_text)
+        required = ("ru",)
+    else:
+        has_cyr = bool(re.search(r"[а-яА-ЯёЁ]", text_for_trans))
+        source = "ru" if has_cyr else "auto"
+        requests = {"vi": (expanded_ru, source), "en": (expanded_ru, source)}
+        if not has_cyr:
+            requests["ru"] = (text_for_trans, "auto")
+        translations = _free_translations(requests)
+        if has_cyr:
+            translations["ru"] = FreeTranslation(source_text)
+        required = ("vi", "ru", "en")
+
+    vi_ver, ru_ver, en_ver = (translations[lang].text for lang in ("vi", "ru", "en"))
+    complete = all(translations[lang].text for lang in required)
+    main_trans = ""
+    if complete:
+        main_trans = translations[required[0]].text
+        if len(required) == 3:
             main_trans = f"Tiếng Việt:\n{vi_ver}\n\nTiếng Nga:\n{ru_ver}\n\nTiếng Anh:\n{en_ver}"
 
     vocab_list = [
@@ -1369,6 +1483,11 @@ def fallback_fast_translate(source_text: str, effective_dir: str) -> Dict[str, A
         "input_kind": input_kind,
         "effective_dir": effective_dir,
         "main_translation": main_trans,
+        "translation_complete": complete,
+        "translation_failures": {
+            lang: (result.failed_chunks, result.total_chunks)
+            for lang, result in translations.items() if result.failed_chunks
+        },
         "ru_version": ru_ver,
         "vi_version": vi_ver,
         "en_version": en_ver,
@@ -1415,14 +1534,18 @@ def compute_review_update(item: Dict[str, Any], rating: int, now_dt: Optional[da
     return {"level": level, "reviews": reviews, "lapses": lapses, "mastered": mastered, "next_review": next_review}
 
 
-def record_study_activity(count: int = 1) -> None:
-    """Ghi số thẻ đã ôn theo ngày (giữ 60 ngày gần nhất) để tính streak và biểu đồ."""
-    log = st.session_state.get("study_log")
+def _increase_study_activity(payload: Dict[str, Any], count: int, day: str) -> None:
+    log = payload.get("study_log")
     if not isinstance(log, dict):
         log = {}
-    today = datetime.now().strftime("%Y-%m-%d")
-    log[today] = int(log.get(today, 0) or 0) + count
-    st.session_state["study_log"] = dict(sorted(log.items())[-60:])
+    log[day] = int(log.get(day, 0) or 0) + count
+    payload["study_log"] = dict(sorted(log.items())[-60:])
+
+
+def record_study_activity(operation_id: str, day: str) -> bool:
+    return save_learning_change(
+        lambda payload: _increase_study_activity(payload, 1, day), operation_id=operation_id
+    )
 
 
 def compute_study_streak(log: Dict[str, Any], today: Optional[datetime] = None) -> int:
@@ -1437,20 +1560,47 @@ def compute_study_streak(log: Dict[str, Any], today: Optional[datetime] = None) 
     return streak
 
 
-def apply_vocab_review_rating(ru_accent: str, rating: int) -> None:
-    """Cập nhật lịch ôn theo khoảng giãn dần (1, 3, 7, 14, 30 ngày) dựa trên mức nhớ 0/1/2."""
-    saved_list = st.session_state.get("saved_vocab_notebook")
-    if not isinstance(saved_list, list):
-        return
-    target_idx = next((i for i, it in enumerate(saved_list) if it.get("ru_accent") == ru_accent), None)
-    if target_idx is None:
-        return
-    item = saved_list[target_idx]
-    item.update(compute_review_update(item, rating))
-    if rating <= 0:
-        saved_list.append(saved_list.pop(target_idx))
-    record_study_activity()
-    sync_current_account_to_db()
+def _vocab_key(word: str) -> str:
+    return word.strip().lower()
+
+
+def _find_vocab_item(items: List[Dict[str, Any]], word: str) -> Optional[Dict[str, Any]]:
+    key = _vocab_key(word)
+    return next((item for item in items if _vocab_key(item.get("ru_accent") or "") == key), None)
+
+
+def _review_vocab_card(card: Dict[str, Any], rating: int, *, allow_add: bool) -> bool:
+    word = card.get("ru_accent")
+    if not word:
+        return False
+    now = datetime.now()
+    day = now.strftime("%Y-%m-%d")
+    missing = False
+
+    def review(payload):
+        nonlocal missing
+        items = payload.get("vocab_notebook") or []
+        item = _find_vocab_item(items, word)
+        missing = item is None and not allow_add
+        if missing:
+            return
+        if item is None:
+            item = _new_notebook_item(card, day)
+            items.insert(0, item)
+        item.update(compute_review_update(item, rating, now))
+        if rating <= 0:
+            items.remove(item)
+            items.append(item)
+        payload["vocab_notebook"] = items
+        _increase_study_activity(payload, 1, day)
+
+    if not save_learning_change(review):
+        st.warning("Chưa lưu được lượt ôn. Hãy thử lại.")
+        return False
+    if missing:
+        st.warning("Thẻ đã bị xóa ở phiên khác. Sổ từ đã được cập nhật.")
+        return False
+    return True
 
 
 def preview_review_days(item: Dict[str, Any], rating: int) -> int:
@@ -1471,15 +1621,34 @@ def deck_progress(deck_items: List[Dict[str, Any]], saved_list: List[Dict[str, A
     return done, len(deck_items)
 
 
-def rate_vocab_card(card: Dict[str, Any], rating: int) -> None:
-    """Chấm mức nhớ cho một thẻ bất kỳ (kể cả thẻ trong kho): thẻ chưa có trong sổ sẽ được tự thêm vào trước."""
-    ru = card.get("ru_accent")
-    if not ru:
-        return
-    saved = st.session_state.get("saved_vocab_notebook")
-    if not isinstance(saved, list) or not any(v.get("ru_accent") == ru for v in saved):
-        add_vocab_items_to_notebook([card])
-    apply_vocab_review_rating(ru, rating)
+def rate_vocab_card(card: Dict[str, Any], rating: int) -> bool:
+    saved = st.session_state.get("saved_vocab_notebook") or []
+    allow_add = _find_vocab_item(saved, card.get("ru_accent") or "") is None
+    return _review_vocab_card(card, rating, allow_add=allow_add)
+
+
+def update_notebook_item(word: str, mastered: Optional[bool] = None) -> bool:
+    """Xóa thẻ hoặc đặt trạng thái đã thuộc theo từ, kể cả khi thứ tự sổ đã thay đổi."""
+    now = datetime.now()
+
+    def change(payload):
+        items = payload.get("vocab_notebook") or []
+        item = _find_vocab_item(items, word)
+        if item is None:
+            return
+        if mastered is None:
+            items.remove(item)
+        else:
+            item["mastered"] = mastered
+            item["level"] = 2 if mastered else 0
+            days = REVIEW_INTERVAL_DAYS[1] if mastered else 0
+            item["next_review"] = (now + timedelta(days=days)).strftime("%Y-%m-%d")
+        payload["vocab_notebook"] = items
+
+    if save_learning_change(change):
+        return True
+    st.warning("Chưa lưu được thay đổi trong sổ từ. Hãy thử lại.")
+    return False
 
 
 def search_vocab_items(items: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
@@ -1497,37 +1666,44 @@ def search_vocab_items(items: List[Dict[str, Any]], query: str) -> List[Dict[str
     return out
 
 
-def add_vocab_items_to_notebook(items: List[Dict[str, str]]) -> int:
-    if "saved_vocab_notebook" not in st.session_state:
-        st.session_state["saved_vocab_notebook"] = []
-    today = datetime.now().strftime("%Y-%m-%d")
-    existing = {v["ru_accent"].lower() for v in st.session_state["saved_vocab_notebook"] if v.get("ru_accent")}
+def _new_notebook_item(item: Dict[str, Any], day: str) -> Dict[str, Any]:
+    pron = str(item.get("pronunciation") or item.get("pronunciation_hint") or "").strip()
+    return {
+        "ru_accent": str(item.get("ru_accent", "")).strip(),
+        "en": str(item.get("en", "")).strip(),
+        "vi": str(item.get("vi", "")).strip(),
+        "pronunciation": pron,
+        "pronunciation_hint": pron,
+        "example": str(item.get("example", "")).strip(),
+        "example_vi": str(item.get("example_vi", "")).strip(),
+        "cefr": str(item.get("cefr", "")).strip(),
+        "level": 0,
+        "next_review": day,
+        "mastered": False,
+    }
+
+
+def add_vocab_items_to_notebook(items: List[Dict[str, Any]]) -> Optional[int]:
+    day = datetime.now().strftime("%Y-%m-%d")
     added = 0
-    for it in items:
-        ru_k = str(it.get("ru_accent", "")).strip()
-        if ru_k and ru_k.lower() not in existing:
-            pron = str(it.get("pronunciation") or it.get("pronunciation_hint") or "").strip()
-            st.session_state["saved_vocab_notebook"].insert(
-                0,
-                {
-                    "ru_accent": ru_k,
-                    "en": str(it.get("en", "")).strip(),
-                    "vi": str(it.get("vi", "")).strip(),
-                    "pronunciation": pron,
-                    "pronunciation_hint": pron,
-                    "example": str(it.get("example", "")).strip(),
-                    "example_vi": str(it.get("example_vi", "")).strip(),
-                    "cefr": str(it.get("cefr", "")).strip(),
-                    "level": 0,
-                    "next_review": today,
-                    "mastered": False,
-                },
-            )
-            existing.add(ru_k.lower())
-            added += 1
-    if added > 0:
-        sync_current_account_to_db()
-    return added
+
+    def add(payload):
+        nonlocal added
+        notebook = payload.get("vocab_notebook") or []
+        existing = {_vocab_key(v["ru_accent"]) for v in notebook if v.get("ru_accent")}
+        new_items = []
+        for item in items:
+            key = _vocab_key(str(item.get("ru_accent", "")))
+            if key and key not in existing:
+                new_items.append(_new_notebook_item(item, day))
+                existing.add(key)
+        added = len(new_items)
+        payload["vocab_notebook"] = [*reversed(new_items), *notebook]
+
+    if save_learning_change(add):
+        return added
+    st.warning("Chưa lưu được từ vào sổ. Hãy thử lại.")
+    return None
 
 
 def export_vocab_to_anki_csv(vocab_list: List[Dict[str, str]]) -> bytes:

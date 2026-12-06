@@ -20,7 +20,6 @@ st.set_page_config(
 from data import (
     DIRECTION_OPTIONS,
     GEMINI_API_KEY_URL,
-    MAX_HISTORY_ITEMS,
     PREFERRED_GEMINI_MODELS_FAST,
     PREFERRED_GEMINI_MODELS_QUALITY,
     STUDENT_YEAR_OPTIONS,
@@ -47,7 +46,8 @@ from services import (
     create_session_token,
     db_get_user,
     db_list_all_users,
-    db_save_user,
+    db_create_user,
+    db_mutate_user,
     discover_working_gemini_models,
     export_users_to_csv,
     consume_demo_quota,
@@ -56,7 +56,9 @@ from services import (
     get_remaining_demo_quota,
     resolve_effective_direction,
     send_user_notification_email,
-    sync_current_account_to_db,
+    revoke_account_sessions,
+    save_account_fields,
+    save_translation_history,
     verify_admin_token,
     verify_author_password,
     verify_session_token,
@@ -88,10 +90,6 @@ DIRECTION_SHORT_LABELS: Dict[str, str] = {
 def init_session_state(cookie_manager: Any = None) -> None:
     defaults: Dict[str, Any] = {
         "auth_username": "",
-        "auth_password_hash": "",
-        "auth_created_at": "",
-        "auth_last_login_at": "",
-        "auth_login_count": 1,
         "auth_token_version": 1,
         "last_supabase_error": "",
         "input_text_area": "",
@@ -139,7 +137,8 @@ def init_session_state(cookie_manager: Any = None) -> None:
     has_valid_admin_cookie = verify_admin_token(cookie_atok) if cookie_atok else False
 
     # TỰ ĐỘNG KHÔI PHỤC TÀI KHOẢN CỤC BỘ TRÊN THIẾT BỊ (Cookie am_rtok / Query ?s= / localStorage)
-    if not st.session_state["auth_username"]:
+    clearing_login = st.session_state.get("pending_remember_clear", False)
+    if not st.session_state["auth_username"] and not clearing_login:
         restored = False
         # Lớp 1: Từ query param ?s=
         try:
@@ -209,11 +208,15 @@ def init_session_state(cookie_manager: Any = None) -> None:
             pass
 
     # Lớp 3: Nếu vẫn chưa có phiên hoặc chưa có quyền tác giả -> đọc localStorage trình duyệt 1 lần
-    need_u = not bool(st.session_state.get("auth_username"))
+    need_u = not st.session_state.get("auth_username") and not clearing_login
     need_a = bool(DEFAULT_AUTHOR_PASSWORD) and not bool(st.session_state.get("is_author_admin"))
     if (need_u or need_a) and not st.session_state.get("rtok_js_checked"):
         st.session_state["rtok_js_checked"] = True
         bootstrap_remembered_tokens_js(need_user=need_u, need_admin=need_a)
+
+
+def _request_translation_retry() -> None:
+    st.session_state["retry_translation_requested"] = True
 
 
 def main() -> None:
@@ -241,6 +244,8 @@ def main() -> None:
 
         # 1. TÀI KHOẢN ĐĂNG NHẬP & ĐỒNG BỘ ĐA THIẾT BỊ
         st.markdown("#### Tài khoản & Đồng bộ")
+        if st.session_state.pop("remote_logout_failed", False):
+            st.warning("Đã đăng xuất trên thiết bị này. Máy chủ chưa xác nhận vô hiệu hóa các phiên đã lưu.")
         sync_badge = "Cloud Supabase (Đa thiết bị)" if _is_cloud_sync_enabled() else "SQLite cục bộ"
         if st.session_state.get("pending_remember_save"):
             save_remembered_login(
@@ -290,17 +295,17 @@ def main() -> None:
                     st.rerun()
 
             if st.button("Đăng xuất", use_container_width=True):
-                st.session_state["auth_token_version"] = int(st.session_state.get("auth_token_version", 1)) + 1
-                sync_current_account_to_db()
+                if db_mutate_user(uname, revoke_account_sessions) is None:
+                    st.session_state["remote_logout_failed"] = True
                 st.session_state["auth_username"] = ""
-                st.session_state["auth_password_hash"] = ""
-                st.session_state["auth_created_at"] = ""
-                st.session_state["auth_last_login_at"] = ""
-                st.session_state["auth_login_count"] = 1
                 st.session_state["auth_token_version"] = 1
                 st.session_state["saved_gemini_api_key"] = ""
                 st.session_state["saved_vocab_notebook"] = []
                 st.session_state["translation_history"] = []
+                st.session_state["study_log"] = {}
+                for state_key in ("pending_quiz_activity", "current_quiz", "demo_usage",
+                                  "last_translation_result", "last_translation_request"):
+                    st.session_state.pop(state_key, None)
                 st.session_state["is_login_remembered"] = False
                 st.session_state["ask_remember_login"] = False
                 st.session_state["pending_remember_clear"] = True
@@ -324,24 +329,32 @@ def main() -> None:
                         record = None if wait_s else db_get_user(u_clean)
                         if wait_s:
                             st.error(f"Sai quá nhiều lần. Vui lòng thử lại sau {max(1, wait_s // 60)} phút.")
+                        elif st.session_state.get("last_supabase_error"):
+                            st.error("Chưa kết nối được với bộ lưu trữ tài khoản. Hãy thử lại.")
                         elif record and _verify_password(l_pass, record.get("password_hash", "")):
                             throttle_reset(lock_key)
-                            if password_needs_rehash(record.get("password_hash", "")):
-                                record["password_hash"] = _hash_password(l_pass)
-                            record["login_count"] = int(record.get("login_count", 0)) + 1
-                            record["last_login_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                            record["token_version"] = int(record.get("token_version", 1))
-                            db_save_user(u_clean, record)
-                            apply_user_payload_to_session(u_clean, record)
-                            if l_remember:
-                                st.session_state["is_login_remembered"] = True
-                                st.session_state["ask_remember_login"] = False
-                                st.session_state["pending_remember_save"] = u_clean
+                            verified_hash = record["password_hash"]
+                            updated_hash = _hash_password(l_pass) if password_needs_rehash(verified_hash) else verified_hash
+                            login_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+                            def record_login(payload):
+                                if payload.get("password_hash") != verified_hash:
+                                    return False
+                                payload["password_hash"] = updated_hash
+                                payload["login_count"] = int(payload.get("login_count", 0)) + 1
+                                payload["last_login_at"] = login_at
+
+                            latest = db_mutate_user(u_clean, record_login)
+                            if latest is None:
+                                st.error("Chưa hoàn tất đăng nhập. Hãy thử lại.")
                             else:
-                                st.session_state["is_login_remembered"] = False
+                                apply_user_payload_to_session(u_clean, latest)
+                                st.session_state["is_login_remembered"] = l_remember
                                 st.session_state["ask_remember_login"] = False
-                            st.toast("Đăng nhập thành công! Đã đồng bộ Key, Sổ từ vựng & Lịch sử.")
-                            st.rerun()
+                                if l_remember:
+                                    st.session_state["pending_remember_save"] = u_clean
+                                st.toast("Đã đăng nhập và tải dữ liệu tài khoản.")
+                                st.rerun()
                         else:
                             throttle_register_failure(lock_key)
                             st.error("Sai tên đăng nhập hoặc mật khẩu.")
@@ -357,8 +370,6 @@ def main() -> None:
                         u_clean = _normalize_username(r_user)
                         if len(u_clean) < 3 or len(r_pass) < MIN_PASSWORD_LENGTH or not r_name.strip() or not r_uni.strip():
                             st.warning(f"Nhập đủ tên đăng nhập (≥3 ký tự), mật khẩu (≥{MIN_PASSWORD_LENGTH} ký tự), họ tên và tên trường.")
-                        elif db_get_user(u_clean) is not None:
-                            st.error("Tên đăng nhập này đã tồn tại. Hãy chọn tên khác hoặc chuyển sang Đăng nhập.")
                         else:
                             now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                             new_payload = {
@@ -377,18 +388,21 @@ def main() -> None:
                                 "vocab_notebook": st.session_state.get("saved_vocab_notebook", []),
                                 "translation_history": st.session_state.get("translation_history", []),
                             }
-                            db_save_user(u_clean, new_payload)
-                            send_user_notification_email(r_name.strip(), r_year, r_uni.strip())
-                            apply_user_payload_to_session(u_clean, new_payload)
-                            if r_remember:
-                                st.session_state["is_login_remembered"] = True
-                                st.session_state["ask_remember_login"] = False
-                                st.session_state["pending_remember_save"] = u_clean
+                            new_account = db_create_user(u_clean, new_payload)
+                            if new_account is None:
+                                if db_get_user(u_clean) is not None:
+                                    st.error("Tên đăng nhập này đã tồn tại. Hãy chọn tên khác hoặc chuyển sang Đăng nhập.")
+                                else:
+                                    st.error("Chưa xác nhận được tài khoản mới. Hãy thử lại.")
                             else:
-                                st.session_state["is_login_remembered"] = False
+                                send_user_notification_email(r_name.strip(), r_year, r_uni.strip())
+                                apply_user_payload_to_session(u_clean, new_account)
+                                st.session_state["is_login_remembered"] = r_remember
                                 st.session_state["ask_remember_login"] = False
-                            st.toast("Tạo tài khoản thành công! Dữ liệu của bạn sẽ tự động lưu.")
-                            st.rerun()
+                                if r_remember:
+                                    st.session_state["pending_remember_save"] = u_clean
+                                st.toast("Tạo tài khoản thành công! Dữ liệu của bạn sẽ tự động lưu.")
+                                st.rerun()
             st.caption(f"Lưu trữ: {sync_badge}")
 
         st.markdown("---")
@@ -407,12 +421,12 @@ def main() -> None:
 
         clean_key_input = clean_api_key(gemini_api_key)
         if clean_key_input != saved_key_val and (len(clean_key_input) >= 20 or clean_key_input == ""):
-            st.session_state["saved_gemini_api_key"] = clean_key_input
-            st.session_state.pop("pinned_gemini_model", None)
-            if st.session_state["auth_username"]:
-                sync_current_account_to_db()
-                st.toast("Đã lưu API Key vào tài khoản của bạn.")
-            st.rerun()
+            if save_account_fields(api_key=clean_key_input):
+                st.session_state["saved_gemini_api_key"] = clean_key_input
+                st.session_state.pop("pinned_gemini_model", None)
+                if st.session_state["auth_username"]:
+                    st.toast("Đã lưu API Key vào tài khoản của bạn.")
+                st.rerun()
 
         if clean_key_input:
             models_avail, key_err = discover_working_gemini_models(clean_key_input)
@@ -513,10 +527,16 @@ def main() -> None:
                         elif len(rp_new) < MIN_PASSWORD_LENGTH:
                             st.warning(f"Mật khẩu mới cần ít nhất {MIN_PASSWORD_LENGTH} ký tự.")
                         else:
-                            rec["password_hash"] = _hash_password(rp_new)
-                            rec["token_version"] = int(rec.get("token_version", 1)) + 1
-                            db_save_user(u_target, rec)
-                            st.success(f"Đã đặt lại mật khẩu và vô hiệu hóa phiên cũ cho @{u_target}.")
+                            new_hash = _hash_password(rp_new)
+
+                            def reset_password(payload):
+                                payload["password_hash"] = new_hash
+                                revoke_account_sessions(payload)
+
+                            if db_mutate_user(u_target, reset_password) is not None:
+                                st.success(f"Đã đặt lại mật khẩu và vô hiệu hóa phiên cũ cho @{u_target}.")
+                            else:
+                                st.error("Chưa lưu được mật khẩu mới. Hãy thử lại.")
 
                 if st.button("Khóa lại (Hủy lưu quyền tác giả)", use_container_width=True):
                     st.session_state["is_author_admin"] = False
@@ -547,9 +567,10 @@ def main() -> None:
         st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
         if st.button("☀" if is_dark else "☾", key="top_theme_toggle", use_container_width=True,
                      help="Chuyển sang nền sáng" if is_dark else "Chuyển sang nền tối"):
-            st.session_state["theme_mode"] = "light" if is_dark else "dark"
-            sync_current_account_to_db()
-            st.rerun()
+            theme_mode = "light" if is_dark else "dark"
+            if save_account_fields(theme_mode=theme_mode):
+                st.session_state["theme_mode"] = theme_mode
+                st.rerun()
 
     tab_labels = [":material/translate: Dịch & Ngữ pháp", ":material/school: Từ vựng & Ôn tập", ":material/menu_book: Kiến thức tiếng Nga"]
     try:
@@ -651,7 +672,8 @@ def main() -> None:
             if audio_b:
                 st.audio(audio_b, format="audio/mp3")
 
-        if translate_clicked:
+        retry_clicked = st.session_state.pop("retry_translation_requested", False)
+        if translate_clicked or retry_clicked:
             if not source_text.strip():
                 st.warning("Vui lòng nhập từ, câu hoặc đoạn văn cần dịch.")
             else:
@@ -672,7 +694,8 @@ def main() -> None:
                         )
                         if result_data:
                             if using_demo_key:
-                                consume_demo_quota()
+                                if not consume_demo_quota():
+                                    st.warning("Chưa lưu được lượt dùng thử.")
                                 meta_badge = f"{model_used} (Dùng thử {get_remaining_demo_quota()}/{DAILY_DEMO_LIMIT}) · {elapsed:.2f}s"
                             else:
                                 meta_badge = f"{model_used} · {elapsed:.2f}s"
@@ -687,28 +710,30 @@ def main() -> None:
 
                 st.session_state["last_translation_result"] = result_data
                 st.session_state["last_meta_badge"] = meta_badge
-                st.session_state["translation_history"].insert(
-                    0,
-                    {
+                st.session_state["last_translation_request"] = (source_text, direction)
+                if result_data.get("translation_complete", True):
+                    entry = {
                         "time": datetime.now().strftime("%H:%M %d/%m"),
                         "preview": source_text.strip()[:120],
                         "full_source": source_text.strip(),
                         "result": result_data,
                         "meta_badge": meta_badge,
-                    },
-                )
-                st.session_state["translation_history"] = st.session_state["translation_history"][:MAX_HISTORY_ITEMS]
-                sync_current_account_to_db()
+                    }
+                    if not save_translation_history(entry):
+                        st.warning("Chưa lưu được bản dịch vào lịch sử.")
 
         if st.session_state.get("last_translation_result"):
+            last_result = st.session_state["last_translation_result"]
+            if last_result.get("translation_failures") and st.session_state.get("last_translation_request") == (source_text, direction):
+                st.button("Thử dịch lại", key="retry_translation", on_click=_request_translation_retry)
             render_translation_result(
-                st.session_state["last_translation_result"],
+                last_result,
                 st.session_state.get("last_meta_badge", "Dịch nhanh"),
                 is_dark=is_dark,
             )
 
         if st.session_state["translation_history"]:
-            with st.expander(f"Lịch sử dịch đã đồng bộ ({len(st.session_state['translation_history'])})"):
+            with st.expander(f"Lịch sử dịch ({len(st.session_state['translation_history'])})"):
                 for idx, h in enumerate(st.session_state["translation_history"][:15]):
                     hc1, hc2 = st.columns([5, 1])
                     with hc1:
@@ -718,6 +743,7 @@ def main() -> None:
                             st.session_state["pending_input_text"] = h["full_source"]
                             st.session_state["last_translation_result"] = h["result"]
                             st.session_state["last_meta_badge"] = h["meta_badge"]
+                            st.session_state.pop("last_translation_request", None)
                             st.rerun()
 
     with tab2:
