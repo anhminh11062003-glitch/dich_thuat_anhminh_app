@@ -4,7 +4,9 @@ Anh Minh Translate — Giao diện tab «Từ vựng & Ôn tập» (dành cho ng
 
 import csv
 import io
+import math
 import random
+from functools import lru_cache
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -26,6 +28,7 @@ from services import (
     search_vocab_items,
     sync_current_account_to_db,
 )
+from sound_fx import sfx_wav
 from ui_components import esc, render_html
 
 MY_CAT = "Sổ của tôi"
@@ -58,6 +61,36 @@ def _slang_deck() -> List[Dict[str, Any]]:
         }
         for x in RUSSIAN_SLANG_DICT
     ]
+
+
+def _plain_key(text: Any) -> str:
+    return str(text or "").replace("\u0301", "").strip().lower()
+
+
+@lru_cache(maxsize=1)
+def _library_index() -> Dict[str, Dict[str, Any]]:
+    index: Dict[str, Dict[str, Any]] = {}
+    for items in ALL_VOCAB_DECKS.values():
+        for it in items:
+            index.setdefault(_plain_key(it.get("ru_accent")), it)
+    return index
+
+
+def enrich_from_library(item: Dict[str, Any]) -> Dict[str, Any]:
+    """Từ đã lưu trong sổ từ trước có thể thiếu bản dịch ví dụ / cấp độ → bổ sung từ kho (chỉ để hiển thị, không sửa dữ liệu đã lưu)."""
+    ref = _library_index().get(_plain_key(item.get("ru_accent")))
+    if not ref:
+        return item
+    out = dict(item)
+    if not (out.get("pronunciation") or out.get("pronunciation_hint")) and ref.get("pronunciation"):
+        out["pronunciation"] = ref["pronunciation"]
+    for field in ("en", "example", "cefr"):
+        if not out.get(field) and ref.get(field):
+            out[field] = ref[field]
+    same_example = _plain_key(out.get("example")) == _plain_key(ref.get("example"))
+    if not out.get("example_vi") and ref.get("example_vi") and same_example:
+        out["example_vi"] = ref["example_vi"]
+    return out
 
 
 def _category_of(deck_name: str) -> str:
@@ -134,13 +167,8 @@ def _render_stats(saved_list: List[Dict[str, Any]], due_cnt: int) -> None:
             st.bar_chart({d[5:]: int(study_log.get(d, 0) or 0) for d in last7})
 
 
-def _render_welcome(saved_list: List[Dict[str, Any]]) -> None:
-    study_log = st.session_state.get("study_log") or {}
-    if saved_list or study_log or st.session_state.get("vocab_welcome_dismissed"):
-        return
-    starter = _first_starter_deck()
-    render_html(
-        f"""
+def _guide_steps_html() -> str:
+    return """
         <div class="welcome-card">
             <div class="welcome-title">Mới bắt đầu? Làm theo 3 bước này</div>
             <div class="welcome-steps">
@@ -150,7 +178,31 @@ def _render_welcome(saved_list: List[Dict[str, Any]]) -> None:
             </div>
         </div>
         """
-    )
+
+
+def _render_guide_expander() -> None:
+    """Hướng dẫn luôn mở lại được (kể cả khi sổ đã có từ hoặc đã bấm «Ẩn hướng dẫn»)."""
+    with st.expander("Hướng dẫn cách dùng tab Từ vựng"):
+        render_html(_guide_steps_html())
+        days = ", ".join(str(d) for d in REVIEW_INTERVAL_DAYS)
+        st.markdown(
+            "**Ba chế độ ở dòng viên thuốc phía dưới:**\n"
+            "- **Học thẻ**: xem từ, bấm *Lật thẻ*, rồi chấm *Chưa nhớ / Hơi nhớ / Đã thuộc*. "
+            "Từ chưa nhớ sẽ quay lại ngay hôm nay.\n"
+            "- **Trắc nghiệm**: kiểm tra nhanh bằng 4 đáp án, chọn bộ từ muốn thi.\n"
+            "- **Thư viện & sổ**: tìm từ trong cả kho, thêm vào sổ của bạn, xuất file CSV.\n\n"
+            "**Đổi chủ đề:** mở ô *Đổi chủ đề / bộ từ* ở phía dưới, chọn nhóm rồi bấm *Học bộ này*.\n\n"
+            f"**Lịch ôn:** khoảng cách giữa các lần ôn dài dần: sau {days} ngày."
+        )
+
+
+def _render_welcome(saved_list: List[Dict[str, Any]]) -> None:
+    study_log = st.session_state.get("study_log") or {}
+    if saved_list or study_log or st.session_state.get("vocab_welcome_dismissed"):
+        _render_guide_expander()
+        return
+    starter = _first_starter_deck()
+    render_html(_guide_steps_html())
     w1, w2 = st.columns([2, 1])
     with w1:
         st.button(f"Bắt đầu học: {_short(starter)}", type="primary", use_container_width=True,
@@ -264,7 +316,8 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
         return
 
     idx = st.session_state["flashcard_index"] % len(items)
-    card = items[idx]
+    raw_card = items[idx]
+    card = enrich_from_library(raw_card)
     in_note = next((v for v in saved_list if v.get("ru_accent") == card.get("ru_accent")), None)
     lvl = int((in_note or {}).get("level", 0) or 0)
     status = {0: "Chưa nhớ", 1: "Đang nhớ", 2: "Thuộc kỹ"}.get(lvl, "") if in_note else "Từ mới"
@@ -317,13 +370,13 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
         d1, d2 = preview_review_days(base, 1), preview_review_days(base, 2)
         with r1:
             st.button("Chưa nhớ · ôn lại hôm nay", key="rate_0", use_container_width=True,
-                      on_click=_rate_and_next, args=(card, 0, advance, len(items)))
+                      on_click=_rate_and_next, args=(raw_card, 0, advance, len(items)))
         with r2:
             st.button(f"Hơi nhớ · sau {d1 or 1} ngày", key="rate_1", use_container_width=True,
-                      on_click=_rate_and_next, args=(card, 1, advance, len(items)))
+                      on_click=_rate_and_next, args=(raw_card, 1, advance, len(items)))
         with r3:
             st.button(f"Đã thuộc · sau {d2 or 1} ngày", key="rate_2", type="primary", use_container_width=True,
-                      on_click=_rate_and_next, args=(card, 2, advance, len(items)))
+                      on_click=_rate_and_next, args=(raw_card, 2, advance, len(items)))
 
     if deck not in (DECK_DUE, DECK_ALL, DECK_SLANG):
         if st.button(f"Thêm cả bộ ({len(items)} từ) vào sổ ôn tập", key="btn_save_all_deck", use_container_width=True):
@@ -337,7 +390,7 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
             + f"</td><td>{esc(it.get('vi',''))}</td><td><i>{esc(it.get('example',''))}</i>"
             + (f"<br/><span style='font-size:0.8rem;opacity:0.8;'>{esc(it.get('example_vi',''))}</span>" if it.get("example_vi") else "")
             + "</td></tr>"
-            for it in items
+            for it in map(enrich_from_library, items)
         )
         render_html(
             f"""
@@ -356,6 +409,75 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
             mime="text/csv",
             use_container_width=True,
         )
+
+
+_CONFETTI_COLORS = ("#35BE8E", "#F5B544", "#6C9EF8", "#F2709C", "#9B7BEA")
+
+
+def _confetti_html(seed: int, pieces: int = 18) -> str:
+    """Pháo giấy bắn ra từ huy hiệu «đúng» (chỉ dùng CSS; mỗi câu một kiểu khác nhau)."""
+    rnd = random.Random(seed)
+    parts = []
+    for _ in range(pieces):
+        ang = rnd.uniform(-math.pi, 0)  # bắn thành hình quạt hướng lên
+        dist = rnd.uniform(80, 170)
+        dx, dy = int(math.cos(ang) * dist), int(math.sin(ang) * dist)
+        parts.append(
+            f'<i style="--dx:{dx}px;--dy:{dy}px;--rot:{rnd.randint(-320, 320)}deg;'
+            f'--c:{rnd.choice(_CONFETTI_COLORS)};--dl:{rnd.uniform(0, 0.12):.2f}s"></i>'
+        )
+    return f'<div class="qz-confetti">{"".join(parts)}</div>'
+
+
+def _quiz_feedback_html(options: List[str], correct: str, chosen: str, summary: str, seed: int) -> str:
+    """Hiệu ứng sau khi trả lời: đúng → huy hiệu bật lên + pháo giấy + nút đáp án sáng xanh; sai → khung rung + nút chọn sai đỏ."""
+    is_ok = chosen == correct
+    try:
+        ok_i = options.index(correct)
+    except ValueError:
+        ok_i = -1
+    def sel(i: int) -> str:  # đủ «nặng» để thắng quy tắc màu nút chung của app (div.stButton > button[kind=...])
+        return f'div.st-key-quiz_opt_{i} div.stButton > button[kind="secondary"]'
+
+    rules = []
+    if ok_i >= 0:
+        rules.append(
+            f'{sel(ok_i)}{{background-color:#35BE8E !important;border-color:#35BE8E !important;'
+            'opacity:1 !important;animation:qz-glow 1s ease-in-out 2;}'
+            f'{sel(ok_i)} *{{color:#061323 !important;font-weight:700 !important;}}'
+        )
+    if not is_ok and chosen in options:
+        bad_i = options.index(chosen)
+        rules.append(
+            f'{sel(bad_i)}{{background-color:rgba(229,72,77,.22) !important;border-color:#E5484D !important;'
+            'opacity:1 !important;animation:qz-shake .55s ease-in-out both;}'
+        )
+    style = f"<style>{''.join(rules)}</style>" if rules else ""
+    if is_ok:
+        body = (
+            '<div class="qz-fb qz-ok" role="status"><div class="qz-badge"><span class="qz-ring"></span>&#10003;</div>'
+            f'<div><div class="qz-title">Chính xác!</div><div class="qz-sum">{esc(summary)}</div></div>'
+            f'{_confetti_html(seed)}</div>'
+        )
+    else:
+        body = (
+            '<div class="qz-fb qz-bad" role="status"><div class="qz-badge">&#10005;</div>'
+            f'<div><div class="qz-title">Chưa đúng, cố lên!</div><div class="qz-sum">Đáp án đúng: {esc(summary)}</div></div></div>'
+        )
+    return style + body
+
+
+def _play_sfx(kind: str) -> None:
+    """Phát âm thanh hiệu ứng ngay khi hiện kết quả; trình phát được ẩn đi (xem CSS .st-key-quiz_sfx)."""
+    try:
+        box = st.container(key="quiz_sfx")
+    except TypeError:  # Streamlit cũ chưa hỗ trợ key cho container: vẫn phát, chỉ là thấy thanh trình phát
+        box = st.container()
+    with box:
+        try:
+            st.audio(sfx_wav(kind), format="audio/wav", autoplay=True)
+        except TypeError:  # Streamlit cũ chưa có autoplay
+            st.audio(sfx_wav(kind), format="audio/wav")
 
 
 def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
@@ -384,7 +506,11 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
     q_tot = st.session_state["quiz_total"]
     q_sc = st.session_state["quiz_score"]
     acc = int(round((q_sc / q_tot) * 100)) if q_tot else 0
-    st.markdown(f'<div class="am-quick-label">Điểm: <b>{q_sc}/{q_tot}</b> ({acc}%)</div>', unsafe_allow_html=True)
+    sc1, sc2 = st.columns([3, 1.3])
+    with sc1:
+        st.markdown(f'<div class="am-quick-label">Điểm: <b>{q_sc}/{q_tot}</b> ({acc}%)</div>', unsafe_allow_html=True)
+    with sc2:
+        st.toggle("Âm thanh", value=True, key="quiz_sound", help="Bật/tắt tiếng «ting» khi đúng và tiếng trầm khi sai.")
 
     quiz_dir_label = st.radio(
         "Chiều kiểm tra",
@@ -455,10 +581,11 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
             answer_summary = f"{q.get('reveal_ru', '')}{pron_reveal} = {q['correct']}"
         else:
             answer_summary = f"{q['prompt']} = {q['correct']}"
-        if q["answered"] == q["correct"]:
-            st.success(f"Chính xác: {answer_summary}")
-        else:
-            st.error(f"Chưa đúng. Đáp án đúng là: {answer_summary}")
+        render_html(_quiz_feedback_html(q["options"], q["correct"], q["answered"], answer_summary,
+                                        seed=int(st.session_state.get("quiz_total", 0)) * 7919 + 13))
+        if st.session_state.get("quiz_sound", True) and not q.get("sfx_played"):
+            q["sfx_played"] = True  # chỉ phát một lần cho mỗi câu, các lần chạy lại trang sau đó không phát lại
+            _play_sfx("correct" if q["answered"] == q["correct"] else "wrong")
         if st.button("Câu tiếp theo", type="primary", key="btn_quiz_next"):
             st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
             st.rerun()
