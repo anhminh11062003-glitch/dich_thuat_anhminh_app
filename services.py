@@ -1801,7 +1801,7 @@ def search_vocab_items(items: List[Dict[str, Any]], query: str) -> List[Dict[str
     out = []
     for x in items:
         hay = " ".join(
-            str(x.get(k, "")) for k in ("ru_accent", "vi", "en", "pronunciation")
+            str(x.get(k, "")) for k in ("ru_accent", "vi", "en", "pronunciation", "tag")
         ).lower().replace("\u0301", "")
         if q in hay:
             out.append(x)
@@ -1819,10 +1819,33 @@ def _new_notebook_item(item: Dict[str, Any], day: str) -> Dict[str, Any]:
         "example": str(item.get("example", "")).strip(),
         "example_vi": str(item.get("example_vi", "")).strip(),
         "cefr": str(item.get("cefr", "")).strip(),
+        "tag": str(item.get("tag", "")).strip()[:60],
         "level": 0,
         "next_review": day,
         "mastered": False,
     }
+
+
+_BULK_SPLIT = re.compile(r"\t|\s*\|\s*|\s*;\s*|\s+[—–-]\s+|\s*[—–]\s*|\s*=\s*")
+_BULK_BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+
+
+def parse_bulk_vocab_text(text: str, tag: str = "") -> List[Dict[str, Any]]:
+    """Đọc danh sách từ dán hàng loạt: mỗi dòng «Nga — Việt [— Anh]».
+
+    Hỗ trợ dấu phân cách: tab, |, ;, =, gạch ngang (— – hoặc « - » có khoảng trắng); bỏ qua đầu dòng
+    đánh số/gạch đầu dòng, dòng tiêu đề và dòng kẻ bảng markdown.
+    """
+    items: List[Dict[str, Any]] = []
+    for raw in (text or "").splitlines():
+        line = _BULK_BULLET.sub("", raw.strip()).strip("|").strip()
+        if not line or set(line) <= set("-|: \t"):
+            continue
+        parts = [p.strip().strip("*`") for p in _BULK_SPLIT.split(line) if p.strip()]
+        if len(parts) < 2 or not re.search("[\u0400-\u04FF]", parts[0]):
+            continue
+        items.append({"ru_accent": parts[0], "vi": parts[1], "en": parts[2] if len(parts) > 2 else "", "tag": tag})
+    return items
 
 
 def add_vocab_items_to_notebook(items: List[Dict[str, Any]]) -> Optional[int]:

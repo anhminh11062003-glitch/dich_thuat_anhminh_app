@@ -15,6 +15,7 @@ import streamlit as st
 
 from data import ALL_VOCAB_DECKS, RUSSIAN_SLANG_DICT, VOCAB_DECK_CATEGORIES
 from services import (
+    parse_bulk_vocab_text,
     REVIEW_INTERVAL_DAYS,
     _generate_quiz_question,
     add_vocab_items_to_notebook,
@@ -699,6 +700,27 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
                     if count is not None:
                         st.toast("Đã thêm từ vào sổ." if count else "Từ này đã có trong sổ.")
                         st.rerun()
+        st.markdown("**Dán danh sách hàng loạt** (từ AI hoặc ghi chú)")
+        bulk_tag = st.text_input("Gắn nhãn môn/bài (để tìm lại sau)", placeholder="VD: Lý thuyết tàu · Lab 1", key="bulk_tag")
+        bulk_text = st.text_area(
+            "Danh sách từ", height=160, key="bulk_text", label_visibility="collapsed",
+            placeholder="Mỗi dòng một từ, dạng: Tiếng Nga — Tiếng Việt — Tiếng Anh (tùy chọn)\n"
+                        "остойчивость — tính ổn định — stability\nметацентр | tâm nghiêng | metacenter",
+        )
+        parsed_bulk = parse_bulk_vocab_text(bulk_text, bulk_tag)
+        if bulk_text.strip():
+            st.caption(f"Nhận diện được {len(parsed_bulk)} từ." + (
+                " Ví dụ: " + ", ".join(x["ru_accent"] for x in parsed_bulk[:3]) if parsed_bulk else
+                " Kiểm tra lại định dạng (mỗi dòng: tiếng Nga — tiếng Việt)."))
+        if st.button("Nhập danh sách vào sổ", key="bulk_import", disabled=not parsed_bulk, use_container_width=True):
+            cnt = add_vocab_items_to_notebook(parsed_bulk)
+            if cnt is not None:
+                st.session_state["bulk_import_msg"] = f"Đã thêm {cnt} từ mới" + (
+                    f", bỏ qua {len(parsed_bulk) - cnt} từ đã có." if cnt < len(parsed_bulk) else ".")
+                st.session_state["bulk_text"] = ""
+                st.rerun()
+        if st.session_state.get("bulk_import_msg"):
+            st.success(st.session_state.pop("bulk_import_msg"))
         csv_up = st.file_uploader("Nhập danh sách từ file CSV (cột: Tiếng Nga, Tiếng Việt)", type=["csv"])
         if csv_up is not None and st.button("Nhập từ CSV vào sổ", use_container_width=True):
             try:
@@ -719,11 +741,13 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
         st.caption("Sổ đang trống. Đánh giá thẻ ở chế độ «Học thẻ» hoặc bấm «+ Thêm» từ thư viện bên phải để từ vào sổ.")
         return
 
+    tags = sorted({str(v.get("tag", "")).strip() for v in saved_list if str(v.get("tag", "")).strip()})
     f_c1, f_c2 = st.columns([1.6, 1.1])
     with f_c1:
-        q_my = st.text_input("Tìm trong sổ của bạn", placeholder="Gõ tiếng Nga hoặc tiếng Việt...", label_visibility="collapsed")
+        q_my = st.text_input("Tìm trong sổ của bạn", placeholder="Gõ tiếng Nga, tiếng Việt hoặc nhãn môn...", label_visibility="collapsed")
     with f_c2:
         my_filter = st.selectbox("Lọc", ["Tất cả", "Cần ôn hôm nay", "Đã thuộc"], label_visibility="collapsed")
+    tag_filter = st.selectbox("Môn/bài", ["Tất cả nhãn", *tags], key="my_tag_filter") if tags else "Tất cả nhãn"
 
     filtered_my = []
     for i, v in enumerate(saved_list):
@@ -731,7 +755,11 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
             continue
         if my_filter == "Đã thuộc" and not v.get("mastered"):
             continue
-        if q_my.strip() and q_my.lower() not in v["ru_accent"].lower() and q_my.lower() not in v["vi"].lower():
+        if tag_filter != "Tất cả nhãn" and str(v.get("tag", "")).strip() != tag_filter:
+            continue
+        if q_my.strip() and q_my.lower() not in " ".join(
+            str(v.get(k, "")) for k in ("ru_accent", "vi", "en", "tag")
+        ).lower():
             continue
         filtered_my.append((i, v))
 
@@ -749,7 +777,8 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
     for orig_i, v in filtered_my[start_i:start_i + per_page]:
         rc1, rc2, rc3 = st.columns([3.5, 1.25, 0.65])
         with rc1:
-            st.markdown(f"**{v['ru_accent']}** — {v['vi']}")
+            tag_txt = f" · _{v['tag']}_" if v.get("tag") else ""
+            st.markdown(f"**{v['ru_accent']}** — {v['vi']}{tag_txt}")
         with rc2:
             if st.button("Đã thuộc" if v.get("mastered") else "Chưa thuộc", key=f"tog_v_{orig_i}", use_container_width=True):
                 if update_notebook_item(v["ru_accent"], mastered=not v.get("mastered", False)):
