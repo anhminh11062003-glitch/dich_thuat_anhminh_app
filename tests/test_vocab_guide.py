@@ -43,3 +43,13 @@ def test_guide_stays_available_after_hiding_welcome_card():
     next(b for b in at.button if b.label == "Ẩn hướng dẫn").click().run()
     assert not at.exception
     assert GUIDE_LABEL in _expander_labels(at)
+
+
+def test_bulk_import_and_clear_do_not_raise_widget_error():
+    at = _run()
+    at.session_state["vocab_mode_pills"] = "Thư viện & sổ"
+    at.run()
+    at.text_area(key="bulk_text").set_value("остойчивость — tính ổn định — stability\nметацентр | tâm nghiêng").run()
+    next(b for b in at.button if b.key == "bulk_import").click().run()
+    assert not at.exception
+    assert at.text_area(key="bulk_text").value == ""

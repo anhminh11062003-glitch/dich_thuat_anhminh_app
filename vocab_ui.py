@@ -689,6 +689,11 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
 
 
 def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
+    # Streamlit không cho gán giá trị widget sau khi đã tạo trong cùng lượt chạy, nên đặt lại ở đầu lượt kế tiếp.
+    if st.session_state.pop("_reset_bulk_text", False):
+        st.session_state["bulk_text"] = ""
+    if st.session_state.pop("_reset_del_confirm", False):
+        st.session_state["del_all_confirm"] = False
     st.markdown("#### Sổ từ vựng của tôi")
     with st.expander("Thêm từ thủ công hoặc nhập từ file CSV"):
         with st.form("add_manual_vocab", clear_on_submit=True):
@@ -719,7 +724,7 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
             if cnt is not None:
                 st.session_state["bulk_import_msg"] = f"Đã thêm {cnt} từ mới" + (
                     f", bỏ qua {len(parsed_bulk) - cnt} từ đã có." if cnt < len(parsed_bulk) else ".")
-                st.session_state["bulk_text"] = ""
+                st.session_state["_reset_bulk_text"] = True  # xóa ở lượt chạy sau, trước khi tạo widget
                 st.rerun()
         if st.session_state.get("bulk_import_msg"):
             st.success(st.session_state.pop("bulk_import_msg"))
@@ -801,7 +806,7 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
                 if n is not None:
                     for _, fv in filtered_my:
                         st.session_state.pop(f"sel_v_{fv['ru_accent']}", None)
-                    st.session_state["del_all_confirm"] = False
+                    st.session_state["_reset_del_confirm"] = True
                     st.toast(f"Đã xóa {n} từ khỏi sổ.")
                     st.rerun()
 
