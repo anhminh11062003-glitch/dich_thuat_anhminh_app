@@ -1131,6 +1131,8 @@ def inject_theme_css(is_author_admin: bool = False, theme_mode: str = "light") -
             animation: qz-burst .95s cubic-bezier(.15,.7,.3,1) var(--dl) both;
         }}
 
+        .st-key-quiz_sfx {{ position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }}
+
         @media (prefers-reduced-motion: reduce) {{
             *, *::before, *::after {{ animation: none !important; transition: none !important; }}
             .am-hl {{ background-size: 100% 38% !important; }}

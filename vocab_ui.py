@@ -28,6 +28,7 @@ from services import (
     search_vocab_items,
     sync_current_account_to_db,
 )
+from sound_fx import sfx_wav
 from ui_components import esc, render_html
 
 MY_CAT = "Sổ của tôi"
@@ -466,6 +467,19 @@ def _quiz_feedback_html(options: List[str], correct: str, chosen: str, summary: 
     return style + body
 
 
+def _play_sfx(kind: str) -> None:
+    """Phát âm thanh hiệu ứng ngay khi hiện kết quả; trình phát được ẩn đi (xem CSS .st-key-quiz_sfx)."""
+    try:
+        box = st.container(key="quiz_sfx")
+    except TypeError:  # Streamlit cũ chưa hỗ trợ key cho container: vẫn phát, chỉ là thấy thanh trình phát
+        box = st.container()
+    with box:
+        try:
+            st.audio(sfx_wav(kind), format="audio/wav", autoplay=True)
+        except TypeError:  # Streamlit cũ chưa có autoplay
+            st.audio(sfx_wav(kind), format="audio/wav")
+
+
 def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
     cats = [MY_CAT] + list(VOCAB_DECK_CATEGORIES) + [SLANG_CAT]
     default_cat = MY_CAT if len(saved_list) >= 4 else next(iter(VOCAB_DECK_CATEGORIES))
@@ -492,7 +506,11 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
     q_tot = st.session_state["quiz_total"]
     q_sc = st.session_state["quiz_score"]
     acc = int(round((q_sc / q_tot) * 100)) if q_tot else 0
-    st.markdown(f'<div class="am-quick-label">Điểm: <b>{q_sc}/{q_tot}</b> ({acc}%)</div>', unsafe_allow_html=True)
+    sc1, sc2 = st.columns([3, 1.3])
+    with sc1:
+        st.markdown(f'<div class="am-quick-label">Điểm: <b>{q_sc}/{q_tot}</b> ({acc}%)</div>', unsafe_allow_html=True)
+    with sc2:
+        st.toggle("Âm thanh", value=True, key="quiz_sound", help="Bật/tắt tiếng «ting» khi đúng và tiếng trầm khi sai.")
 
     quiz_dir_label = st.radio(
         "Chiều kiểm tra",
@@ -565,6 +583,9 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
             answer_summary = f"{q['prompt']} = {q['correct']}"
         render_html(_quiz_feedback_html(q["options"], q["correct"], q["answered"], answer_summary,
                                         seed=int(st.session_state.get("quiz_total", 0)) * 7919 + 13))
+        if st.session_state.get("quiz_sound", True) and not q.get("sfx_played"):
+            q["sfx_played"] = True  # chỉ phát một lần cho mỗi câu, các lần chạy lại trang sau đó không phát lại
+            _play_sfx("correct" if q["answered"] == q["correct"] else "wrong")
         if st.button("Câu tiếp theo", type="primary", key="btn_quiz_next"):
             st.session_state["current_quiz"] = _generate_quiz_question(pool, q_dir)
             st.rerun()
