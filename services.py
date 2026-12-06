@@ -654,6 +654,44 @@ def save_translation_history(entry: Dict[str, Any]) -> bool:
     return save_learning_change(append)
 
 
+def filter_translation_history(history: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
+    """Lọc lịch sử dịch theo từ khóa (không phân biệt hoa/thường và dấu trọng âm tiếng Nga)."""
+    q = (query or "").strip().lower().replace("\u0301", "")
+    if not q:
+        return list(history)
+    matched: List[Dict[str, Any]] = []
+    for h in history:
+        haystack = " ".join(
+            [
+                str(h.get("full_source", "")),
+                str(h.get("preview", "")),
+                str((h.get("result") or {}).get("main_translation", "")),
+            ]
+        ).lower().replace("\u0301", "")
+        if q in haystack:
+            matched.append(h)
+    return matched
+
+
+def delete_translation_history_entry(time_str: str, full_source: str) -> bool:
+    """Xóa một mục khỏi lịch sử dịch và đồng bộ tài khoản."""
+    removed = False
+
+    def remove(payload):
+        nonlocal removed
+        history = list(payload.get("translation_history") or [])
+        for idx, item in enumerate(history):
+            if str(item.get("time", "")) == str(time_str) and str(item.get("full_source", "")) == str(full_source):
+                history.pop(idx)
+                removed = True
+                break
+        if not removed:
+            return False
+        payload["translation_history"] = history
+
+    return save_learning_change(remove) and removed
+
+
 def apply_user_payload_to_session(username: str, payload: Dict[str, Any]) -> None:
     tv = int(payload.get("token_version", 1))
     st.session_state["auth_username"] = username
@@ -1254,16 +1292,37 @@ def validate_and_clean_ai_result(
     return out
 
 
+TRANSLATION_DOMAIN_OPTIONS: Dict[str, str] = {
+    "general": "Đời sống",
+    "academic": "Học thuật",
+    "maritime": "Kỹ thuật / Đóng tàu",
+}
+
+_DOMAIN_PROMPT_RULES: Dict[str, str] = {
+    "general": "NGỮ CẢNH DỊCH: Đời sống & giao tiếp hằng ngày. Ưu tiên cách diễn đạt tự nhiên, gần gũi với sinh viên tại Nga.",
+    "academic": "NGỮ CẢNH DỊCH: Học thuật & giáo trình đại học. Ưu tiên thuật ngữ chuẩn xác, văn phong trang trọng.",
+    "maritime": (
+        "NGỮ CẢNH DỊCH: Kỹ thuật & Đóng tàu (СПбГМТУ). Ưu tiên thuật ngữ cơ khí, thủy động lực, thân tàu và máy tàu "
+        "(ví dụ: ко́рпус = thân tàu, винт = chân vịt, оса́дка = mớn nước, па́луба = boong tàu)."
+    ),
+}
+
+
 def call_gemini_smart_translate(
-    api_key: str, source_text: str, effective_dir: str, learner_level: str = "beginner"
+    api_key: str,
+    source_text: str,
+    effective_dir: str,
+    learner_level: str = "beginner",
+    domain_context: str = "general",
 ) -> Tuple[Optional[Dict], Optional[str], float, str]:
     t0 = time.perf_counter()
     input_kind = classify_input_type(source_text)
     level_key = "beginner" if learner_level != "advanced" else "advanced"
+    domain_key = domain_context if domain_context in _DOMAIN_PROMPT_RULES else "general"
 
     ai_cache = _get_lru_cache("gemini_result_cache")
     cache_key = hashlib.sha256(
-        f"{effective_dir}::{input_kind}::{level_key}::{source_text.strip()}".encode("utf-8")
+        f"{effective_dir}::{input_kind}::{level_key}::{domain_key}::{source_text.strip()}".encode("utf-8")
     ).hexdigest()
     if cache_key in ai_cache:
         ai_cache.move_to_end(cache_key)
@@ -1330,9 +1389,12 @@ def call_gemini_smart_translate(
             "- Phân tích ngữ pháp, sắc thái học thuật và biến cách/chia động từ đầy đủ, chuẩn xác."
         )
 
+    domain_instruction = _DOMAIN_PROMPT_RULES[domain_key]
+
     system_prompt = f"""
 Bạn là giáo sư ngôn ngữ học Nga – Việt chuyên sâu dịch thuật và thuật ngữ đại học.
 {dir_rule}
+{domain_instruction}
 {level_instruction}
 {task_instruction}
 CHỈ TRẢ VỀ đúng 1 JSON hợp lệ:
@@ -1761,6 +1823,37 @@ def pick_quiz_target(pool: List[Dict[str, Any]]) -> Dict[str, Any]:
     return random.choices(pool, weights=weights, k=1)[0]
 
 
+def normalize_russian_answer(text: str) -> str:
+    """Chuẩn hóa câu trả lời tiếng Nga: bỏ dấu trọng âm, đổi ё → е, bỏ ghi chú trong ngoặc."""
+    cleaned = str(text or "").strip().lower()
+    cleaned = re.sub(r"\([^)]*\)", "", cleaned)
+    cleaned = cleaned.replace("\u0301", "").replace("ё", "е")
+    cleaned = re.sub(r'[.,!?;:«»"\']+', "", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def evaluate_russian_typing(user_input: str, expected_ru: str) -> Tuple[bool, str]:
+    """Chấm bài gõ tiếng Nga linh hoạt (bỏ trọng âm, chấp nhận е thay ё, chấp nhận 1 vế nếu là cặp thể НСВ — СВ)."""
+    typed_norm = normalize_russian_answer(user_input)
+    if not typed_norm:
+        return False, "Bạn chưa nhập từ tiếng Nga."
+    candidates = [normalize_russian_answer(expected_ru)]
+    for sep in (" — ", " - ", "/"):
+        if sep in expected_ru:
+            candidates.extend(normalize_russian_answer(part) for part in expected_ru.split(sep))
+    valid = [c for c in candidates if c]
+    if typed_norm in valid:
+        return True, ""
+    target = valid[0] if valid else ""
+    # Chỉ vị trí ký tự đầu tiên khác nhau để người học sửa nhanh chính tả
+    diff_idx = 0
+    while diff_idx < len(typed_norm) and diff_idx < len(target) and typed_norm[diff_idx] == target[diff_idx]:
+        diff_idx += 1
+    if diff_idx > 0:
+        return False, f"Đúng {diff_idx}/{len(target)} ký tự đầu («{target[:diff_idx]}…»), kiểm tra lại phần đuôi."
+    return False, f"Gợi ý chữ cái đầu: «{target[:2]}…» ({len(target)} ký tự)."
+
+
 def _generate_quiz_question(pool: List[Dict[str, Any]], quiz_dir: str = "ru_to_vi") -> Optional[Dict[str, Any]]:
     valid_pool = [x for x in pool if str(x.get("ru_accent", "")).strip() and str(x.get("vi", "")).strip()]
     if len(valid_pool) < 4:
@@ -1770,6 +1863,17 @@ def _generate_quiz_question(pool: List[Dict[str, Any]], quiz_dir: str = "ru_to_v
     if len(others) < 3:
         return None
     distractors = random.sample(others, 3)
+
+    if quiz_dir == "vi_to_ru_type":
+        return {
+            "mode": "vi_to_ru_type",
+            "prompt": target["vi"],
+            "correct": target["ru_accent"],
+            "sub_hint": "Gõ từ tiếng Nga tương ứng (không cần dấu trọng âm, chấp nhận е thay ё):",
+            "options": [],
+            "answered": None,
+            "target_item": dict(target),
+        }
 
     if quiz_dir == "vi_to_ru":
         options = [target["ru_accent"]] + [d["ru_accent"] for d in distractors]

@@ -4,7 +4,7 @@ Tác giả: Mai Văn Minh — Sinh viên năm 4, Chuyên ngành Đóng tàu, С�
 """
 
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List
 
 GEMINI_API_KEY_URL = "https://aistudio.google.com/app/apikey"
 AUTHOR_NOTIFICATION_EMAIL = "anhminh11062003@gmail.com"
@@ -892,3 +892,167 @@ KNOWLEDGE_HUB_CONTENT: Dict[str, str] = {
             
 """,
 }
+
+
+RUSSIAN_CASES_DRILL_BANK: List[Dict[str, Any]] = [
+    {
+        "case": "Cách 2 (Родительный)",
+        "prompt": "У меня́ нет ... (уче́бник)",
+        "hint": "Sau «нет» dùng Cách 2 số ít (danh từ giống đực phụ âm cứng).",
+        "correct": "уче́бника",
+        "options": ["уче́бник", "уче́бника", "уче́бнику", "уче́бнике"],
+        "explanation": "Sau «нет» luôn dùng Cách 2: giống đực phụ âm cứng thêm -а (уче́бник → уче́бника).",
+    },
+    {
+        "case": "Cách 2 (Родительный)",
+        "prompt": "Я вы́шел из ... (общежи́тие)",
+        "hint": "Giới từ «из» (từ trong ra) đi với Cách 2.",
+        "correct": "общежи́тия",
+        "options": ["общежи́тие", "общежи́тия", "общежи́тию", "общежи́тии"],
+        "explanation": "«из» + Cách 2: danh từ giống trung đuôi -ие đổi thành -ия (общежи́тие → общежи́тия).",
+    },
+    {
+        "case": "Cách 2 (Родительный)",
+        "prompt": "Ко́фе без ... (са́хар)",
+        "hint": "Giới từ «без» (không có) luôn đi với Cách 2.",
+        "correct": "са́хара",
+        "options": ["са́хар", "са́хара", "са́хару", "са́харом"],
+        "explanation": "«без» + Cách 2: са́хар → са́хара.",
+    },
+    {
+        "case": "Cách 2 (Родительный)",
+        "prompt": "По́сле ... мы пойдём в столо́вую. (ле́кция)",
+        "hint": "Giới từ «по́сле» (sau khi) đi với Cách 2.",
+        "correct": "ле́кции",
+        "options": ["ле́кция", "ле́кцию", "ле́кции", "ле́кцией"],
+        "explanation": "«по́сле» + Cách 2: danh từ giống cái đuôi -ия đổi thành -ии (ле́кция → ле́кции).",
+    },
+    {
+        "case": "Cách 3 (Дательный)",
+        "prompt": "Я звоню́ ... (друг)",
+        "hint": "Động từ «звони́ть кому́?» (gọi cho ai) đi với Cách 3.",
+        "correct": "дру́гу",
+        "options": ["друг", "дру́га", "дру́гу", "дру́гом"],
+        "explanation": "«звони́ть» + Cách 3: danh từ giống đực thêm -у (друг → дру́гу).",
+    },
+    {
+        "case": "Cách 3 (Дательный)",
+        "prompt": "Студе́нт идёт к ... (преподава́тель)",
+        "hint": "Giới từ «к» (tới gặp ai) đi với Cách 3.",
+        "correct": "преподава́телю",
+        "options": ["преподава́тель", "преподава́теля", "преподава́телю", "преподава́телем"],
+        "explanation": "«к» + Cách 3: danh từ giống đực đuôi -ь đổi thành -ю (преподава́тель → преподава́телю).",
+    },
+    {
+        "case": "Cách 3 (Дательный)",
+        "prompt": "Экза́мен по ... бу́дет в ию́не. (фи́зика)",
+        "hint": "Giới từ «по» (về môn gì) đi với Cách 3.",
+        "correct": "фи́зике",
+        "options": ["фи́зика", "фи́зику", "фи́зики", "фи́зике"],
+        "explanation": "«по» + Cách 3: danh từ giống cái đuôi -а đổi thành -е (фи́зика → фи́зике).",
+    },
+    {
+        "case": "Cách 3 (Дательный)",
+        "prompt": "Помоги́, пожа́луйста, ... (сестра́)",
+        "hint": "Động từ «помога́ть кому́?» đi với Cách 3.",
+        "correct": "сестре́",
+        "options": ["сестра́", "сестру́", "сестре́", "сестро́й"],
+        "explanation": "«помога́ть» + Cách 3: сестра́ → сестре́.",
+    },
+    {
+        "case": "Cách 4 (Винительный)",
+        "prompt": "Я чита́ю интере́сную ... (кни́га)",
+        "hint": "Tân ngữ trực tiếp của «чита́ть что?» dùng Cách 4.",
+        "correct": "кни́гу",
+        "options": ["кни́га", "кни́гу", "кни́ги", "кни́ге"],
+        "explanation": "Cách 4 danh từ giống cái đuôi -а đổi thành -у (кни́га → кни́гу).",
+    },
+    {
+        "case": "Cách 4 (Винительный)",
+        "prompt": "У́тром я е́ду в ... (университе́т)",
+        "hint": "Chỉ hướng di chuyển «куда́?» (в + Cách 4).",
+        "correct": "университе́т",
+        "options": ["университе́т", "университе́те", "университе́та", "университе́ту"],
+        "explanation": "Chỉ hướng đi («е́ду в куда́?») dùng Cách 4; danh từ giống đực bất động vật giữ nguyên (университе́т).",
+    },
+    {
+        "case": "Cách 4 (Винительный)",
+        "prompt": "Я хорошо́ зна́ю э́того ... (студе́нт)",
+        "hint": "Danh từ giống đực ĐỘNG VẬT ở Cách 4 giống Cách 2.",
+        "correct": "студе́нта",
+        "options": ["студе́нт", "студе́нта", "студе́нту", "студе́нтом"],
+        "explanation": "Danh từ giống đực động vật ở Cách 4 đổi giống Cách 2: студе́нт → студе́нта.",
+    },
+    {
+        "case": "Cách 4 (Винительный)",
+        "prompt": "Мы изуча́ем ... (гидродина́мика)",
+        "hint": "«изуча́ть что?» đi với Cách 4.",
+        "correct": "гидродина́мику",
+        "options": ["гидродина́мика", "гидродина́мику", "гидродина́мики", "гидродина́мике"],
+        "explanation": "Cách 4 giống cái đuôi -а đổi thành -у (гидродина́мика → гидродина́мику).",
+    },
+    {
+        "case": "Cách 5 (Творительный)",
+        "prompt": "Я пишу́ в тетра́ди ... (ру́чка)",
+        "hint": "Chỉ công cụ thực hiện hành động dùng Cách 5 (không giới từ).",
+        "correct": "ру́чкой",
+        "options": ["ру́чка", "ру́чку", "ру́чке", "ру́чкой"],
+        "explanation": "Chỉ công cụ («viết bằng bút») dùng Cách 5: giống cái đuôi -а đổi thành -ой (ру́чка → ру́чкой).",
+    },
+    {
+        "case": "Cách 5 (Творительный)",
+        "prompt": "Он хо́чет стать ... (инжене́р)",
+        "hint": "Sau «стать / быть / рабо́тать кем?» dùng Cách 5.",
+        "correct": "инжене́ром",
+        "options": ["инжене́р", "инжене́ра", "инжене́ру", "инжене́ром"],
+        "explanation": "«стать кем?» + Cách 5: giống đực phụ âm cứng thêm -ом (инжене́р → инжене́ром).",
+    },
+    {
+        "case": "Cách 5 (Творительный)",
+        "prompt": "Чай с ... (лимо́н)",
+        "hint": "Giới từ «с» (với / kèm theo) đi với Cách 5.",
+        "correct": "лимо́ном",
+        "options": ["лимо́н", "лимо́на", "лимо́ном", "лимо́не"],
+        "explanation": "«с» (kèm theo) + Cách 5: лимо́н → лимо́ном.",
+    },
+    {
+        "case": "Cách 5 (Творительный)",
+        "prompt": "Я занима́юсь ... (судострое́ние)",
+        "hint": "Động từ «занима́ться чем?» đi với Cách 5.",
+        "correct": "судострое́нием",
+        "options": ["судострое́ние", "судострое́ния", "судострое́нии", "судострое́нием"],
+        "explanation": "«занима́ться» + Cách 5: giống trung đuôi -е đổi thành -ем (судострое́ние → судострое́нием).",
+    },
+    {
+        "case": "Cách 6 (Предложный)",
+        "prompt": "Я живу́ в ... (общежи́тие)",
+        "hint": "Chỉ vị trí «где?» (в + Cách 6).",
+        "correct": "общежи́тии",
+        "options": ["общежи́тие", "общежи́тия", "общежи́тии", "общежи́тием"],
+        "explanation": "«жить в где?» dùng Cách 6; danh từ đuôi -ие đổi thành -ии (общежи́тие → в общежи́тии).",
+    },
+    {
+        "case": "Cách 6 (Предложный)",
+        "prompt": "Мы говори́м об ... (экза́мен)",
+        "hint": "Giới từ «о / об» (nói về cái gì) luôn đi với Cách 6.",
+        "correct": "экза́мене",
+        "options": ["экза́мен", "экза́мена", "экза́мене", "экза́меном"],
+        "explanation": "«о» + Cách 6: giống đực phụ âm cứng thêm -е (экза́мен → об экза́мене).",
+    },
+    {
+        "case": "Cách 6 (Предложный)",
+        "prompt": "Кни́га лежи́т на ... (стол)",
+        "hint": "Chỉ vị trí trên bề mặt «где?» (на + Cách 6).",
+        "correct": "столе́",
+        "options": ["стол", "стола́", "столу́", "столе́"],
+        "explanation": "«лежи́т на где?» dùng Cách 6: стол → на столе́.",
+    },
+    {
+        "case": "Cách 6 (Предложный)",
+        "prompt": "Он у́чится в ... (Росси́я)",
+        "hint": "Danh từ giống cái đuôi -ия ở Cách 6 đổi thành -ии.",
+        "correct": "Росси́и",
+        "options": ["Росси́я", "Росси́ю", "Росси́и", "Росси́ей"],
+        "explanation": "Cách 6 danh từ giống cái đuôi -ия đổi thành -ии (Росси́я → в Росси́и).",
+    },
+]

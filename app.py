@@ -50,6 +50,9 @@ from services import (
     db_mutate_user,
     discover_working_gemini_models,
     MAX_UPLOAD_EXTRACT_CHARS,
+    TRANSLATION_DOMAIN_OPTIONS,
+    delete_translation_history_entry,
+    filter_translation_history,
     export_users_to_csv,
     extract_text_from_uploaded_doc,
     consume_demo_quota,
@@ -103,6 +106,7 @@ def init_session_state(cookie_manager: Any = None) -> None:
         "ai_speed_mode": "fast",
         "tts_slow_mode": False,
         "learner_level": "beginner",
+        "translation_domain": "general",
         "demo_usage": {"date": datetime.now().strftime("%Y-%m-%d"), "count": 0},
         "translation_history": [],
         "saved_vocab_notebook": [],
@@ -296,6 +300,12 @@ def main() -> None:
                     st.session_state["pending_remember_save"] = uname
                     st.toast("Đã bật tự động đăng nhập cho các lần sau.")
                     st.rerun()
+
+            try:
+                if "s" in st.query_params or "a" in st.query_params:
+                    st.caption("Lưu ý bảo mật: Đường dẫn hiện có mã phiên (?s=). Không chia sẻ nguyên đường link này cho người khác.")
+            except Exception:
+                pass
 
             if st.button("Đăng xuất", use_container_width=True):
                 if db_mutate_user(uname, revoke_account_sessions) is None:
@@ -583,8 +593,27 @@ def main() -> None:
         tab1, tab2, tab3 = st.tabs(tab_labels)
 
     with tab1:
-        if not st.session_state.get("auth_username"):
-            st.markdown('<div class="am-quick-label">Đăng nhập để lưu lịch sử và sổ từ vựng: mở thanh bên bằng mũi tên « » ở góc trên bên trái.</div>', unsafe_allow_html=True)
+        if not st.session_state.get("auth_username") and not clean_key_input and not st.session_state.get("dismiss_guest_onboarding"):
+            ob_c1, ob_c2 = st.columns([5.2, 0.9])
+            with ob_c1:
+                demo_hint = (
+                    f"mở khóa <b>{DAILY_DEMO_LIMIT} lượt AI miễn phí/ngày</b> (chia 6 cách, chia động từ, giải thích ngữ pháp)"
+                    if SHARED_DEMO_GEMINI_KEY and DAILY_DEMO_LIMIT > 0
+                    else "đồng bộ sổ từ vựng, lịch sử dịch và gắn Gemini API Key miễn phí để chia 6 cách &amp; phân tích ngữ pháp"
+                )
+                render_html(
+                    f"""
+                    <div class="note-callout" style="margin-bottom:8px;">
+                        <b>Mới dùng Anh Minh Translate?</b> Mở thanh bên bằng mũi tên <b>« »</b> ở góc trên bên trái để đăng nhập,
+                        {demo_hint} và lưu tiến độ ôn tập trên mọi thiết bị.
+                    </div>
+                    """
+                )
+            with ob_c2:
+                st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+                if st.button("Đã hiểu", key="btn_dismiss_guest_onboarding", use_container_width=True):
+                    st.session_state["dismiss_guest_onboarding"] = True
+                    st.rerun()
 
         if "dir_pills" not in st.session_state:
             st.session_state["dir_pills"] = st.session_state["selected_direction"]
@@ -658,9 +687,9 @@ def main() -> None:
                             st.session_state["pending_input_text"] = q_text
                             st.rerun()
 
-            # Bước 3 · Mức giải thích
-            render_html('<div class="am-step"><span class="am-step-no">03</span>Mức giải thích &amp; phát âm</div>')
-            opt_c1, opt_c2 = st.columns([2.3, 1.5])
+            # Bước 3 · Mức giải thích, ngữ cảnh & phát âm
+            render_html('<div class="am-step"><span class="am-step-no">03</span>Mức giải thích, ngữ cảnh &amp; phát âm</div>')
+            opt_c1, opt_c2, opt_c3 = st.columns([1.9, 1.9, 1.3])
             with opt_c1:
                 level_label = st.radio(
                     "Chế độ giải thích",
@@ -671,8 +700,22 @@ def main() -> None:
                 )
                 st.session_state["learner_level"] = "beginner" if "Người mới" in level_label else "advanced"
             with opt_c2:
+                domain_keys = list(TRANSLATION_DOMAIN_OPTIONS.keys())
+                cur_domain = st.session_state.get("translation_domain", "general")
+                if cur_domain not in TRANSLATION_DOMAIN_OPTIONS:
+                    cur_domain = "general"
+                selected_domain = st.selectbox(
+                    "Ngữ cảnh dịch",
+                    options=domain_keys,
+                    index=domain_keys.index(cur_domain),
+                    format_func=lambda k: f"Ngữ cảnh: {TRANSLATION_DOMAIN_OPTIONS[k]}",
+                    label_visibility="collapsed",
+                    key="domain_select",
+                )
+                st.session_state["translation_domain"] = selected_domain
+            with opt_c3:
                 st.session_state["tts_slow_mode"] = st.checkbox(
-                    "Đọc chậm khi nghe (A0–A1)",
+                    "Đọc chậm (A0–A1)",
                     value=bool(st.session_state.get("tts_slow_mode", False)),
                 )
 
@@ -704,6 +747,7 @@ def main() -> None:
             else:
                 effective_dir = resolve_effective_direction(source_text, direction)
                 learner_lvl = st.session_state.get("learner_level", "beginner")
+                domain_ctx = st.session_state.get("translation_domain", "general")
                 result_data: Optional[Dict] = None
                 meta_badge = "Dịch nhanh"
                 active_ai_key = clean_key_input
@@ -715,7 +759,11 @@ def main() -> None:
                 if active_ai_key:
                     with st.spinner("Đang dịch và phân tích ngữ pháp bằng Gemini AI..."):
                         result_data, g_err, elapsed, model_used = call_gemini_smart_translate(
-                            active_ai_key, source_text, effective_dir, learner_level=learner_lvl
+                            active_ai_key,
+                            source_text,
+                            effective_dir,
+                            learner_level=learner_lvl,
+                            domain_context=domain_ctx,
                         )
                         if result_data:
                             if using_demo_key:
@@ -756,20 +804,46 @@ def main() -> None:
                 st.session_state.get("last_meta_badge", "Dịch nhanh"),
                 is_dark=is_dark,
             )
+            if (
+                not st.session_state.get("auth_username")
+                and not clean_key_input
+                and str(st.session_state.get("last_meta_badge", "")).startswith("Dịch nhanh")
+            ):
+                st.info(
+                    "Đang xem bản dịch cơ bản. Mở thanh bên (**« »** ở góc trên bên trái) để đăng nhập "
+                    "hoặc dán Gemini API Key miễn phí nhằm bật chia 6 cách, chia động từ và ví dụ ngữ cảnh."
+                )
 
         if st.session_state["translation_history"]:
-            with st.expander(f"Lịch sử dịch ({len(st.session_state['translation_history'])})"):
-                for idx, h in enumerate(st.session_state["translation_history"][:15]):
-                    hc1, hc2 = st.columns([5, 1])
+            total_hist = len(st.session_state["translation_history"])
+            with st.expander(f"Lịch sử dịch ({total_hist})"):
+                hist_q = st.text_input(
+                    "Tìm trong lịch sử dịch",
+                    key="hist_search_q",
+                    placeholder="Tìm nhanh theo từ khóa tiếng Nga hoặc tiếng Việt...",
+                    label_visibility="collapsed",
+                )
+                filtered_hist = filter_translation_history(st.session_state["translation_history"], hist_q)
+                if not filtered_hist:
+                    st.caption("Không tìm thấy bản dịch phù hợp với từ khóa này.")
+                for idx, h in enumerate(filtered_hist[:20]):
+                    hc1, hc2, hc3 = st.columns([4.4, 1.0, 0.8])
                     with hc1:
                         st.markdown(f"`{h['time']}` · {h['preview']}")
                     with hc2:
-                        if st.button("Mở lại", key=f"h_{idx}", use_container_width=True):
+                        if st.button("Mở lại", key=f"h_open_{idx}", use_container_width=True):
                             st.session_state["pending_input_text"] = h["full_source"]
                             st.session_state["last_translation_result"] = h["result"]
                             st.session_state["last_meta_badge"] = h["meta_badge"]
                             st.session_state.pop("last_translation_request", None)
                             st.rerun()
+                    with hc3:
+                        if st.button("Xóa", key=f"h_del_{idx}", use_container_width=True):
+                            if delete_translation_history_entry(h.get("time", ""), h.get("full_source", "")):
+                                st.toast("Đã xóa mục khỏi lịch sử dịch.")
+                                st.rerun()
+                            else:
+                                st.warning("Chưa xóa được mục này. Hãy thử lại.")
 
     with tab2:
         render_vocab_and_practice_tab()

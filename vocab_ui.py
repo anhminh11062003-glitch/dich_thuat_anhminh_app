@@ -19,6 +19,7 @@ from services import (
     _generate_quiz_question,
     add_vocab_items_to_notebook,
     apply_quiz_srs_result,
+    evaluate_russian_typing,
     compute_study_streak,
     deck_progress,
     export_vocab_to_anki_csv,
@@ -366,18 +367,20 @@ def _render_flashcards(saved_list: List[Dict[str, Any]], due_cnt: int, is_slow_t
         """
     )
 
-    b1, b2, b3, b4 = st.columns(4)
-    with b1:
-        st.button("Trước", key="fc_prev", use_container_width=True, on_click=_step, args=(-1, len(items)))
-    with b2:
+    # Bố cục 2 hàng x 2 cột để nút Lật thẻ & Phát âm luôn nằm ngay dưới thẻ trên màn hình điện thoại
+    p1, p2 = st.columns(2)
+    with p1:
         st.button("Lật thẻ", key="fc_flip", type="primary", use_container_width=True, on_click=_flip)
-    with b3:
+    with p2:
         if st.button("Phát âm", key="fc_tts", use_container_width=True):
             ru_clean = str(card.get("ru_accent", "")).split("(")[0].replace("́", "").strip()
             ab = generate_tts_audio(ru_clean, "ru", slow=is_slow_tts)
             render_tts_audio(ab)
-    with b4:
-        st.button("Tiếp", key="fc_next", use_container_width=True, on_click=_step, args=(1, len(items)))
+    n1, n2 = st.columns(2)
+    with n1:
+        st.button("← Thẻ trước", key="fc_prev", use_container_width=True, on_click=_step, args=(-1, len(items)))
+    with n2:
+        st.button("Thẻ tiếp →", key="fc_next", use_container_width=True, on_click=_step, args=(1, len(items)))
 
     if show_back:
         st.markdown('<div class="am-quick-label">Bạn nhớ từ này đến đâu? (app sẽ lên lịch ôn lại)</div>', unsafe_allow_html=True)
@@ -531,10 +534,14 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
 
     quiz_dir_label = st.radio(
         "Chiều kiểm tra",
-        options=["Nga → Việt", "Việt → Nga", "Nghe âm thanh → Chọn nghĩa"],
+        options=["Nga → Việt", "Việt → Nga", "Việt → Gõ tiếng Nga", "Nghe âm thanh → Chọn nghĩa"],
         horizontal=True, label_visibility="collapsed", key="pill_quiz_dir",
     )
-    q_dir = {"Việt → Nga": "vi_to_ru", "Nghe âm thanh → Chọn nghĩa": "audio_to_vi"}.get(quiz_dir_label, "ru_to_vi")
+    q_dir = {
+        "Việt → Nga": "vi_to_ru",
+        "Việt → Gõ tiếng Nga": "vi_to_ru_type",
+        "Nghe âm thanh → Chọn nghĩa": "audio_to_vi",
+    }.get(quiz_dir_label, "ru_to_vi")
 
     if quiz_cat == MY_CAT:
         due_pool = [v for v in saved_list if is_vocab_due_today(v)]
@@ -588,26 +595,60 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
         str(v.get("ru_accent", "")).strip().lower() == target_key for v in saved_list
     )
 
-    for opt_i, opt in enumerate(q["options"]):
-        if st.button(opt, key=f"quiz_opt_{opt_i}", use_container_width=True, disabled=q["answered"] is not None):
-            q["answered"] = opt
-            is_right = opt == q["correct"]
-            st.session_state["quiz_total"] += 1
-            if is_right:
-                st.session_state["quiz_score"] += 1
-            attempt_id = q.setdefault("attempt_id", uuid4().hex)
-            day = datetime.now().strftime("%Y-%m-%d")
-            if not record_study_activity(attempt_id, day):
-                pending = st.session_state.setdefault("pending_quiz_activity", {})
-                pending[attempt_id] = day
-            if in_notebook_now:
-                q["srs_updated"] = apply_quiz_srs_result(
-                    target_item, is_correct=is_right, operation_id=f"{attempt_id}:srs"
-                )
-            st.rerun()
+    if q.get("mode") == "vi_to_ru_type":
+        with st.form("quiz_typing_form", clear_on_submit=False):
+            typed_val = st.text_input(
+                "Nhập từ tiếng Nga",
+                key=f"quiz_type_input_{st.session_state['quiz_total']}",
+                placeholder="Gõ từ tiếng Nga (ví dụ: корабль)...",
+                disabled=q["answered"] is not None,
+                label_visibility="collapsed",
+            )
+            submitted = st.form_submit_button(
+                "Kiểm tra đáp án",
+                type="primary",
+                use_container_width=True,
+                disabled=q["answered"] is not None,
+            )
+            if submitted and q["answered"] is None:
+                is_right, hint_msg = evaluate_russian_typing(typed_val, q["correct"])
+                q["answered"] = q["correct"] if is_right else (typed_val.strip() or "(bỏ trống)")
+                q["typed_is_right"] = is_right
+                q["typed_hint"] = hint_msg
+                st.session_state["quiz_total"] += 1
+                if is_right:
+                    st.session_state["quiz_score"] += 1
+                attempt_id = q.setdefault("attempt_id", uuid4().hex)
+                day = datetime.now().strftime("%Y-%m-%d")
+                if not record_study_activity(attempt_id, day):
+                    pending = st.session_state.setdefault("pending_quiz_activity", {})
+                    pending[attempt_id] = day
+                if in_notebook_now:
+                    q["srs_updated"] = apply_quiz_srs_result(
+                        target_item, is_correct=is_right, operation_id=f"{attempt_id}:srs"
+                    )
+                st.rerun()
+    else:
+        for opt_i, opt in enumerate(q["options"]):
+            if st.button(opt, key=f"quiz_opt_{opt_i}", use_container_width=True, disabled=q["answered"] is not None):
+                q["answered"] = opt
+                is_right = opt == q["correct"]
+                st.session_state["quiz_total"] += 1
+                if is_right:
+                    st.session_state["quiz_score"] += 1
+                attempt_id = q.setdefault("attempt_id", uuid4().hex)
+                day = datetime.now().strftime("%Y-%m-%d")
+                if not record_study_activity(attempt_id, day):
+                    pending = st.session_state.setdefault("pending_quiz_activity", {})
+                    pending[attempt_id] = day
+                if in_notebook_now:
+                    q["srs_updated"] = apply_quiz_srs_result(
+                        target_item, is_correct=is_right, operation_id=f"{attempt_id}:srs"
+                    )
+                st.rerun()
 
     if q["answered"] is not None:
-        is_right = q["answered"] == q["correct"]
+        is_right = bool(q.get("typed_is_right")) if q.get("mode") == "vi_to_ru_type" else (q["answered"] == q["correct"])
         if q.get("mode") == "audio_to_vi":
             pron_reveal = f" ({q['reveal_pron']})" if q.get("reveal_pron") else ""
             answer_summary = f"{q.get('reveal_ru', '')}{pron_reveal} = {q['correct']}"
@@ -615,6 +656,8 @@ def _render_quiz(saved_list: List[Dict[str, Any]], is_slow_tts: bool) -> None:
             answer_summary = f"{q['prompt']} = {q['correct']}"
         render_html(_quiz_feedback_html(q["options"], q["correct"], q["answered"], answer_summary,
                                         seed=int(st.session_state.get("quiz_total", 0)) * 7919 + 13))
+        if q.get("mode") == "vi_to_ru_type" and not is_right and q.get("typed_hint"):
+            st.caption(f"Bạn nhập: `{q['answered']}` · {q['typed_hint']}")
         if q.get("srs_updated") is True:
             st.caption(
                 "Đã nâng mức ôn tập của từ này trong sổ."

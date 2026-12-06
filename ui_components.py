@@ -29,6 +29,7 @@ from data import (
     KNOWLEDGE_HUB_CONTENT,
     KNOWLEDGE_HUB_TOPICS,
     RUSSIAN_ALPHABET_SAMPLES,
+    RUSSIAN_CASES_DRILL_BANK,
     RUSSIAN_SLANG_DICT,
     SESSION_TOKEN_TTL_DAYS,
     STARTER_VOCAB_DECKS,
@@ -1195,6 +1196,77 @@ def render_russian_knowledge_hub() -> None:
                 ab = generate_tts_audio(ex_word, "ru", slow=is_slow)
                 render_tts_audio(ab)
 
+    _render_cases_mini_quiz()
+
+
+def _render_cases_mini_quiz() -> None:
+    if not RUSSIAN_CASES_DRILL_BANK:
+        return
+    with st.expander("Luyện nhanh phản xạ 6 cách (Mini-quiz)", expanded=False):
+        if "case_drill_idx" not in st.session_state:
+            st.session_state["case_drill_idx"] = random.randrange(len(RUSSIAN_CASES_DRILL_BANK))
+        if "case_drill_score" not in st.session_state:
+            st.session_state["case_drill_score"] = 0
+        if "case_drill_total" not in st.session_state:
+            st.session_state["case_drill_total"] = 0
+        if "case_drill_answered" not in st.session_state:
+            st.session_state["case_drill_answered"] = None
+
+        c_tot = int(st.session_state["case_drill_total"])
+        c_sc = int(st.session_state["case_drill_score"])
+        acc = int(round((c_sc / c_tot) * 100)) if c_tot else 0
+
+        top1, top2 = st.columns([3, 1.1])
+        with top1:
+            st.markdown(
+                f'<div class="am-quick-label">Điểm luyện 6 cách: <b>{c_sc}/{c_tot}</b> ({acc}%)</div>',
+                unsafe_allow_html=True,
+            )
+        with top2:
+            if st.button("Đặt lại điểm", key="btn_case_drill_reset", use_container_width=True):
+                st.session_state["case_drill_score"] = 0
+                st.session_state["case_drill_total"] = 0
+                st.session_state["case_drill_answered"] = None
+                st.session_state["case_drill_idx"] = random.randrange(len(RUSSIAN_CASES_DRILL_BANK))
+                st.rerun()
+
+        drill = RUSSIAN_CASES_DRILL_BANK[st.session_state["case_drill_idx"] % len(RUSSIAN_CASES_DRILL_BANK)]
+        render_html(
+            f"""
+            <div class="clean-card" style="text-align:center;padding:18px;">
+                <div class="fc-sub">{esc(drill["case"])} · {esc(drill["hint"])}</div>
+                <div class="flashcard-word" style="font-size:1.35rem;margin-top:6px;">{esc(drill["prompt"])}</div>
+            </div>
+            """
+        )
+        answered = st.session_state.get("case_drill_answered")
+        opt_cols = st.columns(2)
+        for idx, opt in enumerate(drill["options"]):
+            with opt_cols[idx % 2]:
+                if st.button(
+                    opt,
+                    key=f"case_drill_opt_{idx}",
+                    use_container_width=True,
+                    disabled=answered is not None,
+                ):
+                    st.session_state["case_drill_answered"] = opt
+                    st.session_state["case_drill_total"] = c_tot + 1
+                    if opt == drill["correct"]:
+                        st.session_state["case_drill_score"] = c_sc + 1
+                    st.rerun()
+
+        if answered is not None:
+            if answered == drill["correct"]:
+                st.success(f"Chính xác! **{drill['correct']}** — {drill['explanation']}")
+            else:
+                st.error(f"Chưa đúng. Đáp án đúng là **{drill['correct']}** — {drill['explanation']}")
+            if st.button("Câu 6 cách tiếp theo", key="btn_case_drill_next", type="primary"):
+                cur_idx = st.session_state["case_drill_idx"]
+                choices = [i for i in range(len(RUSSIAN_CASES_DRILL_BANK)) if i != cur_idx]
+                st.session_state["case_drill_idx"] = random.choice(choices) if choices else 0
+                st.session_state["case_drill_answered"] = None
+                st.rerun()
+
 
 def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: bool = False) -> None:
     failures = res.get("translation_failures") or {}
@@ -1391,36 +1463,76 @@ def render_translation_result(res: Dict[str, Any], meta_badge: str, is_dark: boo
 
     def _sec_vocab() -> None:
         if vocab_table:
-            v_rows = "".join(
-                f"<tr><td><b>{esc(r.get('ru_accent',''))}</b></td><td>{esc(r.get('vi',''))}</td><td>{esc(r.get('en',''))}</td></tr>"
-                for r in vocab_table
-            )
-            render_html(
-                f"""
-                <div class="clean-card">
-                    <div class="clean-label"><span>Từ vựng đáng chú ý (có dấu trọng âm)</span></div>
-                    <table class="clean-table">
-                        <thead><tr><th>Tiếng Nga</th><th>Tiếng Việt</th><th>Tiếng Anh</th></tr></thead>
-                        <tbody>{v_rows}</tbody>
-                    </table>
-                </div>
-                """
-            )
-            if st.button("Lưu từ vựng vào sổ ôn tập", key="btn_save_vocab"):
-                added = add_vocab_items_to_notebook(vocab_table)
-                if added is not None:
-                    st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ này đã có trong sổ.")
+            st.markdown('<div class="am-quick-label">Chọn các từ muốn lưu vào sổ ôn tập hoặc bấm Nghe từng từ:</div>', unsafe_allow_html=True)
+            selected_vocab: List[Dict[str, Any]] = []
+            for idx, r in enumerate(vocab_table):
+                ru_w = str(r.get("ru_accent", "")).strip()
+                vi_w = str(r.get("vi", "")).strip()
+                en_w = str(r.get("en", "")).strip()
+                vc1, vc2, vc3 = st.columns([0.45, 4.35, 1.0])
+                with vc1:
+                    checked = st.checkbox(
+                        f"Chọn {ru_w}",
+                        value=True,
+                        key=f"vocab_sel_{idx}_{ru_w}",
+                        label_visibility="collapsed",
+                    )
+                    if checked:
+                        selected_vocab.append(r)
+                with vc2:
+                    en_part = f" · *{en_w}*" if en_w else ""
+                    st.markdown(f"**{ru_w}** — {vi_w}{en_part}")
+                with vc3:
+                    if st.button("Nghe", key=f"tts_vocab_{idx}_{ru_w}", use_container_width=True):
+                        ab = generate_tts_audio(ru_w.replace("\u0301", ""), "ru", slow=is_slow_tts)
+                        render_tts_audio(ab)
+
+            sb1, sb2, _ = st.columns([1.8, 1.5, 2.7])
+            with sb1:
+                if st.button(
+                    f"Lưu đã chọn ({len(selected_vocab)})",
+                    key="btn_save_selected_vocab",
+                    type="primary",
+                    disabled=not selected_vocab,
+                    use_container_width=True,
+                ):
+                    added = add_vocab_items_to_notebook(selected_vocab)
+                    if added is not None:
+                        st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ đã chọn đều đã có trong sổ.")
+            with sb2:
+                if st.button(
+                    f"Lưu tất cả ({len(vocab_table)})",
+                    key="btn_save_vocab",
+                    use_container_width=True,
+                ):
+                    added = add_vocab_items_to_notebook(vocab_table)
+                    if added is not None:
+                        st.toast(f"Đã lưu {added} từ mới vào sổ." if added else "Các từ này đã có trong sổ.")
 
         if synonyms or antonyms:
             sa_c1, sa_c2 = st.columns(2)
             with sa_c1:
                 if synonyms:
-                    s_items = "".join(f"<div class='syn-ant-item'><b>{esc(s['ru'])}</b> — {esc(s['vi'])}</div>" for s in synonyms)
-                    render_html(f'<div class="clean-card" style="margin-top:8px;"><div class="clean-label"><span>Từ đồng nghĩa (Синонимы)</span></div>{s_items}</div>')
+                    render_html('<div class="clean-label" style="margin-top:8px;"><span>Từ đồng nghĩa (Синонимы)</span></div>')
+                    for idx, s in enumerate(synonyms):
+                        sc1, sc2 = st.columns([3.6, 1.1])
+                        with sc1:
+                            st.markdown(f"**{s['ru']}** — {s['vi']}")
+                        with sc2:
+                            if st.button("Nghe", key=f"tts_syn_{idx}_{s['ru']}", use_container_width=True):
+                                ab = generate_tts_audio(str(s["ru"]).replace("\u0301", ""), "ru", slow=is_slow_tts)
+                                render_tts_audio(ab)
             with sa_c2:
                 if antonyms:
-                    a_items = "".join(f"<div class='syn-ant-item'><b>{esc(a['ru'])}</b> — {esc(a['vi'])}</div>" for a in antonyms)
-                    render_html(f'<div class="clean-card" style="margin-top:8px;"><div class="clean-label"><span>Từ trái nghĩa (Антонимы)</span></div>{a_items}</div>')
+                    render_html('<div class="clean-label" style="margin-top:8px;"><span>Từ trái nghĩa (Антонимы)</span></div>')
+                    for idx, a in enumerate(antonyms):
+                        ac1, ac2 = st.columns([3.6, 1.1])
+                        with ac1:
+                            st.markdown(f"**{a['ru']}** — {a['vi']}")
+                        with ac2:
+                            if st.button("Nghe", key=f"tts_ant_{idx}_{a['ru']}", use_container_width=True):
+                                ab = generate_tts_audio(str(a["ru"]).replace("\u0301", ""), "ru", slow=is_slow_tts)
+                                render_tts_audio(ab)
 
 
     def _sec_compare() -> None:
