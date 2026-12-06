@@ -1793,6 +1793,26 @@ def update_notebook_item(word: str, mastered: Optional[bool] = None) -> bool:
     return False
 
 
+def remove_notebook_items(words: List[str]) -> Optional[int]:
+    """Xóa nhiều từ khỏi sổ trong một lần lưu; trả về số từ đã xóa (None nếu lưu lỗi)."""
+    keys = {_vocab_key(w) for w in words if w}
+    removed = 0
+
+    def change(payload):
+        nonlocal removed
+        items = payload.get("vocab_notebook") or []
+        kept = [v for v in items if _vocab_key(str(v.get("ru_accent", ""))) not in keys]
+        removed = len(items) - len(kept)
+        payload["vocab_notebook"] = kept
+
+    if not keys:
+        return 0
+    if save_learning_change(change):
+        return removed
+    st.warning("Chưa lưu được thay đổi trong sổ từ. Hãy thử lại." + _last_error_hint())
+    return None
+
+
 def search_vocab_items(items: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
     """Tìm theo tiếng Nga (bỏ dấu trọng âm), tiếng Việt, tiếng Anh hoặc phiên âm; query rỗng trả về toàn bộ."""
     q = (query or "").strip().lower().replace("\u0301", "")

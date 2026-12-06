@@ -30,6 +30,7 @@ from services import (
     rate_vocab_card,
     record_study_activity,
     search_vocab_items,
+    remove_notebook_items,
     update_notebook_item,
 )
 from sound_fx import sfx_wav
@@ -774,8 +775,37 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
     cur_page = max(1, min(int(st.session_state.get("vocab_page", 1)), total_pages))
     st.session_state["vocab_page"] = cur_page
     start_i = (cur_page - 1) * per_page
-    for orig_i, v in filtered_my[start_i:start_i + per_page]:
-        rc1, rc2, rc3 = st.columns([3.5, 1.25, 0.65])
+    page_items = filtered_my[start_i:start_i + per_page]
+    with st.expander("Xóa nhanh nhiều từ"):
+        st.caption("Tích ô bên cạnh từng từ rồi bấm «Xóa các từ đã chọn», hoặc xóa cả danh sách đang lọc.")
+        sel_words = [v["ru_accent"] for _, v in page_items if st.session_state.get(f"sel_v_{v['ru_accent']}")]
+        d1, d2 = st.columns(2)
+        with d1:
+            if st.button(f"Xóa các từ đã chọn ({len(sel_words)})", key="del_selected",
+                         disabled=not sel_words, use_container_width=True):
+                n = remove_notebook_items(sel_words)
+                if n is not None:
+                    for w in sel_words:
+                        st.session_state.pop(f"sel_v_{w}", None)
+                    st.toast(f"Đã xóa {n} từ khỏi sổ.")
+                    st.rerun()
+        with d2:
+            scope = "đang lọc" if (tag_filter != "Tất cả nhãn" or q_my.strip() or my_filter != "Tất cả") else "trong sổ"
+            confirm = st.checkbox(f"Xác nhận xóa {len(filtered_my)} từ {scope}", key="del_all_confirm")
+            if st.button(f"Xóa {len(filtered_my)} từ {scope}", key="del_filtered",
+                         disabled=not (confirm and filtered_my), use_container_width=True):
+                n = remove_notebook_items([v["ru_accent"] for _, v in filtered_my])
+                if n is not None:
+                    for _, fv in filtered_my:
+                        st.session_state.pop(f"sel_v_{fv['ru_accent']}", None)
+                    st.session_state["del_all_confirm"] = False
+                    st.toast(f"Đã xóa {n} từ khỏi sổ.")
+                    st.rerun()
+
+    for orig_i, v in page_items:
+        rc0, rc1, rc2, rc3 = st.columns([0.4, 3.2, 1.25, 0.65])
+        with rc0:
+            st.checkbox("Chọn", key=f"sel_v_{v['ru_accent']}", label_visibility="collapsed")
         with rc1:
             tag_txt = f" · _{v['tag']}_" if v.get("tag") else ""
             st.markdown(f"**{v['ru_accent']}** — {v['vi']}{tag_txt}")
@@ -786,6 +816,7 @@ def _render_my_notebook(saved_list: List[Dict[str, Any]]) -> None:
         with rc3:
             if st.button("×", key=f"del_v_{orig_i}", use_container_width=True):
                 if update_notebook_item(v["ru_accent"]):
+                    st.session_state.pop(f"sel_v_{v['ru_accent']}", None)
                     st.rerun()
 
     if total_pages > 1:

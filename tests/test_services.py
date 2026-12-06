@@ -123,3 +123,13 @@ def test_parse_bulk_vocab_text_formats_and_tag():
     assert [i["ru_accent"] for i in items] == ["остойчивость", "метацентр", "по-русски"]
     assert items[0]["en"] == "stability" and items[1]["vi"] == "tâm nghiêng"
     assert all(i["tag"] == "Lab 1" for i in items)
+
+
+def test_remove_notebook_items_bulk(monkeypatch):
+    import services
+
+    state = {"vocab_notebook": [{"ru_accent": "а"}, {"ru_accent": "б"}, {"ru_accent": "в"}]}
+    monkeypatch.setattr(services, "save_learning_change", lambda change: change(state) is not False or True)
+    assert services.remove_notebook_items(["а", "в"]) == 2
+    assert [v["ru_accent"] for v in state["vocab_notebook"]] == ["б"]
+    assert services.remove_notebook_items([]) == 0
